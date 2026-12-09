@@ -51,7 +51,7 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .icon-btn { width: 40px; height: 40px; border-radius: 20px; display: grid; place-items: center; color: var(--muted); font-size: 20px; }
 
 /* Menu */
-.menu { justify-content: center; align-items: center; padding: 32px 28px calc(32px + var(--safe-bottom)); gap: 10px; }
+.menu { position: relative; justify-content: center; align-items: center; padding: 32px 28px calc(32px + var(--safe-bottom)); gap: 10px; }
 .menu .title { font-size: 34px; text-align: center; letter-spacing: 0.5px; }
 .menu .subtitle { color: var(--muted); margin-bottom: 36px; text-align: center; }
 .menu .btn { width: 100%; max-width: 320px; }
@@ -205,3 +205,4 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .odds .l { background: var(--bad); }
 .xp-gain { color: var(--good); }
 .modal .foot .grow { flex: 1; }
+.menu .version { position: absolute; bottom: calc(10px + var(--safe-bottom)); left: 0; right: 0; text-align: center; font-size: 12px; color: var(--muted); opacity: 0.7; }

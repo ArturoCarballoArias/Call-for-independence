@@ -33,6 +33,7 @@ are approved._
 - **Experience in battle reports.** Every division on both sides shows the XP it gained and any promotion. Losers learn
   too (a little more than before), including units left with only wounded.
 - Map: a red ring marks an exposed band, a small square a band inside a settlement.
+- The main menu shows the version number (read from `package.json` at build time).
 - Save format version 3. Older saves are converted automatically.
 - While under review, pushes to this branch also deploy to GitHub Pages (this replaces the live site until `main`
   is pushed again). The extra trigger in `.github/workflows/pages.yml` must be removed before merging.
