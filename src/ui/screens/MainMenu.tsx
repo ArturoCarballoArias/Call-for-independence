@@ -26,7 +26,7 @@ export function MainMenu() {
           {meta.runs} rebellion{meta.runs > 1 ? 's' : ''} fallen{meta.victories ? ` · ${meta.victories} won` : ''} · longest {meta.bestTurns} weeks
         </div>
       )}
-      <div className="version">v{__APP_VERSION__}</div>
+      <div className="version">v{__APP_VERSION__} · build {__APP_BUILD__}</div>
     </div>
   );
 }
