@@ -2,7 +2,7 @@ import { B } from './balance';
 import { crownRecruit, transferSoldiers } from './recruitment';
 import { powerOf } from './experience';
 import { moraleRecovery, weeklyWounds } from './outlook';
-import type { Division, GameState, Place, Terrain } from './types';
+import type { Division, GameState, PendingAttack, Place, Province, Terrain } from './types';
 import { clamp, distance, divisionsAt, divisionsIn, hasPerk, isAdjacent, isExposed, log, neighborsOf, path, rebelBands, rngOf, the, The } from './util';
 import { endRun, engage } from './war';
 import { payer } from './economy';
@@ -53,8 +53,13 @@ export function updateIntel(g: GameState): void {
   }
 }
 
+/** Chance hunters who missed a band pick up its trail into province `q`, where it now is. */
+export function trackChance(g: GameState, b: Division, q: Province): number {
+  return B.trackChance * HIDE_TERRAIN[q.terrain] * (1 - q.sympathy / 150) * (1 - 0.1 * (g.upgrades.shadows ?? 0)) * (b.stance === 'hidden' ? 0.6 : 1);
+}
+
 /** Chance Crown searchers in a band's province find it this week. */
-function findChance(g: GameState, b: Division, wanted: boolean): number {
+export function findChance(g: GameState, b: Division, wanted: boolean): number {
   if (isExposed(b)) return 1;
   const p = g.provinces[b.provinceId];
   let find = (0.45 + g.kingdom.alert / 250) * Math.sqrt(bounty(g)) * HIDE_TERRAIN[p.terrain] * (1 - 0.1 * (g.upgrades.shadows ?? 0)) * (1 - p.sympathy / 200);
@@ -176,13 +181,13 @@ export function moveAndFight(g: GameState): void {
 
   const busy = new Set<number>();
   const underAttack = new Set(g.pendingAttacks.map((a) => a.bandId));
-  const queue = (b: Division, attackers: Division[], location: Place, siege: boolean, sally: boolean) => {
+  const queue = (b: Division, attackers: Division[], location: Place, siege: boolean, sally: boolean, reason: PendingAttack['reason'], fromProvinceId?: number) => {
     for (const a of attackers) {
       a.location = location;
       busy.add(a.id);
     }
     underAttack.add(b.id);
-    g.pendingAttacks.push({ id: g.nextAttackId++, provinceId: b.provinceId, location, attackerIds: attackers.map((a) => a.id), bandId: b.id, siege, sally });
+    g.pendingAttacks.push({ id: g.nextAttackId++, provinceId: b.provinceId, location, attackerIds: attackers.map((a) => a.id), bandId: b.id, siege, sally, reason, fromProvinceId });
     const p = g.provinces[b.provinceId];
     const who = attackers.length === 1 ? The(attackers[0].name) : `${The(attackers[0].name)} and ${attackers.length - 1} more`;
     log(g, `${who} ${sally ? `sallied out of ${p.settlement.name} and ` : ''}moved against ${the(b.name)} in ${p.name}.`, 'bad');
@@ -209,7 +214,7 @@ export function moveAndFight(g: GameState): void {
       // A band inside the walls chooses whether to stand; a garrison alone simply fights.
       const inside = defenders.filter((d) => d.kind === 'rebelBand' && !underAttack.has(d.id)).sort((a, b) => (a.id === g.rebellion.bandId ? -1 : b.id === g.rebellion.bandId ? 1 : 0));
       if (inside.length) {
-        queue(inside[0], crown, 'settlement', p.settlement.walls > 0, false);
+        queue(inside[0], crown, 'settlement', p.settlement.walls > 0, false, 'retake');
         continue;
       }
       const garrisoned = defenders.some((d) => d.kind === 'rebelGarrison');
@@ -235,8 +240,7 @@ export function moveAndFight(g: GameState): void {
         const b = g.divisions.find((d) => d.id === id);
         if (!b || b.provinceId === pid || distance(b.provinceId, pid) !== 1) continue;
         const q = g.provinces[b.provinceId];
-        const track = B.trackChance * HIDE_TERRAIN[q.terrain] * (1 - q.sympathy / 150) * (1 - 0.1 * (g.upgrades.shadows ?? 0)) * (b.stance === 'hidden' ? 0.6 : 1);
-        if (rng.chance(track)) {
+        if (rng.chance(trackChance(g, b, q))) {
           g.intel.sightings[b.id] = { provinceId: b.provinceId, age: 0 };
           log(g, `${crown[0].name} picked up the rebels' trail toward ${q.name}.`, 'bad');
           // Riders on a fresh trail push on at once: a band always on the run is caught in the end.
@@ -249,7 +253,7 @@ export function moveAndFight(g: GameState): void {
           }
           if (rng.chance(findChance(g, b, true) * B.pursuitFind)) {
             b.exposure = 100;
-            if (b.soldiers > 0) queue(b, pursuers, 'outskirts', false, false);
+            if (b.soldiers > 0) queue(b, pursuers, 'outskirts', false, false, 'trail', pid);
           }
         }
       }
@@ -262,7 +266,7 @@ export function moveAndFight(g: GameState): void {
       else if (isLeader) log(g, `Soldiers nearly caught ${g.rebellion.leader} in ${p.name}.`, 'bad');
       continue;
     }
-    queue(found, crown, found.location, found.location === 'settlement' && p.controller === 'rebel' && p.settlement.walls > 0, false);
+    queue(found, crown, found.location, found.location === 'settlement' && p.controller === 'rebel' && p.settlement.walls > 0, false, 'search');
   }
 
   // Anyone nearby may fall on an exposed band if they judge themselves strong enough.
@@ -273,7 +277,7 @@ export function moveAndFight(g: GameState): void {
     const estimate = powerOf(ours) * rng.range(0.8, 1.25);
     const same = divisionsAt(g, p.id, b.location, 'crown').filter((d) => d.soldiers > 0 && !busy.has(d.id) && d.fortified === undefined);
     if (same.length && powerOf(same) >= estimate * B.attackRatio) {
-      queue(b, same, b.location, false, false);
+      queue(b, same, b.location, false, false, 'exposed');
       continue;
     }
     // A garrison may leave its walls to crush a band camped outside, leaving the town thinly held.
@@ -281,7 +285,7 @@ export function moveAndFight(g: GameState): void {
       const inside = divisionsAt(g, p.id, 'settlement', 'crown').filter((d) => d.soldiers > 0 && !busy.has(d.id) && d.task.type === 'home' && d.fortified === undefined);
       if (inside.length && powerOf([...inside, ...same]) >= estimate * B.sallyRatio) {
         for (const d of inside) d.task = { type: 'return' };
-        queue(b, [...same, ...inside], 'outskirts', false, true);
+        queue(b, [...same, ...inside], 'outskirts', false, true, 'sally');
       }
     }
   }

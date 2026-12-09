@@ -44,7 +44,8 @@ export function Settings() {
             while you stay in that province, and fades after a few weeks. Once exposed the Crown knows where you are, nearby armies may attack, and a strong garrison may
             march out of its walls after you, leaving its town thinly held. When you are attacked you choose: <b>fight</b>, or
             <b> retreat</b> and leave a rearguard behind, with the chance that they catch you anyway. To hide again, march to
-            another province and <b>lie low</b>.
+            another province and <b>lie low</b>. Hidden is not safe from armies that search your province: then you are
+            <b> hunted</b>. The Scouts perk and the Ears Everywhere upgrade warn you earlier and tell you your odds.
           </p>
           <p>
             Every action raises the Crown's <b>alert</b>, and the longer the rebellion lasts the higher the bounty on you: alert

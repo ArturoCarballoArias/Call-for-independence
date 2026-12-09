@@ -71,6 +71,8 @@ src/
                              sneakChance(), pendingForces(), retreatOdds()
     forecast.ts              estimates for the UI: forecastBattle() (simulates fight() on copies with its own RNG,
                              never changes the game), forecastAction(), forecastRecruit(), forecastStand()
+    intel.ts                 intelLevel() (Scouts perk + Ears Everywhere upgrade, 0–3) and huntThreat(): hunters
+                             searching or marching on a band, their find odds and trail odds, for the UI
     outlook.ts               weeklyWounds(), moraleRecovery() (used by recover()), restHeals() (used by the Rest action)
                              and divisionOutlook() for the UI; healing always returns at least one man
     ai.ts                    Crown turn: updateIntel → assignTasks → moveAndFight (queues attacks) → replenish →
@@ -167,6 +169,9 @@ public/icon.svg              app icon
   band shares a place with a stronger Crown force (`B.attackRatio`), a garrison sallies against an exposed band in its
   outskirts (`B.sallyRatio`), or a retake reaches a settlement with a band inside, the attack is queued. `blocked()`
   returns "Answer the attack first." and `endTurn()` does nothing until each is answered with `resolveAttack()`.
+  Each attack records its `reason` (`search` | `trail` | `exposed` | `sally` | `retake`, and `fromProvinceId` for a trail),
+  which the attack dialog shows. A band with hunters searching its province is labelled **Hunted** whatever its
+  exposure; `huntThreat()` says how much more the player is told (`intelLevel`).
   Retreat odds are in `retreatOdds()` (rearguard share, terrain, sympathy, experience, Escape Routes); a rearguard is
   at least `minRearguard()` (10%), and a band that slipped away leaves a fresh sighting next door. Lie in wait is still resolved automatically; a retake against a garrison
   without a band is still fought at once.
@@ -219,7 +224,7 @@ renown, alert, sympathy, retreats, capture of provinces, and the leader's fate.
 ## Saves
 
 - `localStorage['cfi.save.v1']`: the current `GameState` (the key name is historical; the format version is
-  `GameState.version`, currently `SAVE_VERSION = 4`). `localStorage['cfi.meta.v1']`: `Meta`.
+  `GameState.version`, currently `SAVE_VERSION = 5`). `localStorage['cfi.meta.v1']`: `Meta`.
 - **If you change the shape of `GameState`, bump `SAVE_VERSION` and add a step to `migrate()` in `game.ts`, plus a
   test in `tests/perks.test.ts` (see "save migration").** Finished runs are not resumed.
 
@@ -252,7 +257,7 @@ Done and tested:
   lie in wait, rest, garrison, absorb
 - Outskirts and settlements, per-band exposure, queued Crown attacks with fight or retreat behind a rearguard,
   garrison sallies; estimates for recruiting, battles, sneaking and retreats; division detail; XP in battle reports
-- Experience tiers with dilution; in-run perks (10) and multiple bands; legacy upgrades (11); rebirth
+- Experience tiers with dilution; in-run perks (10) and multiple bands; legacy upgrades (12); rebirth
 - Mobile UI: menu, start picker, map with sheet, divisions list (filters and sort), log, battle report,
   perk choice, rebellion overview, game over, legacy, settings with a how-to-play section; PWA manifest and service worker
 

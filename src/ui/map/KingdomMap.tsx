@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type PointerEvent, type WheelEvent } from 'react';
 import { getGeometry, MAP_H, MAP_W } from '../../engine/world/geometry';
 import type { GameState } from '../../engine/types';
+import { huntThreat } from '../../engine/intel';
 import { activeBand, isExposed, rebelBands } from '../../engine/util';
 import { short } from '../format';
 
@@ -180,6 +181,7 @@ export function KingdomMap({ game, selected, onSelect, showReach = true, showBan
             return (
               <g key={`b${bd.id}`} transform={`translate(${cx - 26 - sameBefore * 30} ${cy - 8})`} pointerEvents="none">
                 {isExposed(bd) && <circle r={r + 6} fill="none" stroke="var(--bad)" strokeWidth={3} opacity={0.9} />}
+                {!isExposed(bd) && huntThreat(game, bd).searching.length > 0 && <circle r={r + 6} fill="none" stroke="var(--accent)" strokeWidth={3} strokeDasharray="4 3" opacity={0.95} />}
                 <circle r={r} fill="var(--rebel)" stroke={active && bands.length > 1 ? 'var(--accent)' : '#f3e6dc'} strokeWidth={active && bands.length > 1 ? 4 : 2.5} strokeDasharray={bd.stance === 'hidden' ? '4 3' : undefined} />
                 {bd.location === 'settlement' && <rect x={r - 6} y={-r - 2} width={9} height={9} fill="#ece6d8" stroke="#1a1d22" strokeWidth={1.5} />}
                 {leader ? (

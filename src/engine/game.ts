@@ -9,7 +9,7 @@ import { createWorld } from './world/generate';
 import { REBEL_BAND_NAMES, REBEL_LEADERS } from './world/names';
 import { cleanup, endRun, holdOut } from './war';
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 /** Start a new rebellion in the chosen province. */
 export function newGame(startProvinceId: number, upgrades: UpgradeLevels, seed: number): GameState {
@@ -184,6 +184,10 @@ export function migrate(raw: unknown): GameState | null {
   if (g.version === 3) {
     // 1.0.5: units can hold out in a stronghold (Division.fortified) and go unsupplied; both start unset.
     g.version = 4;
+  }
+  if (g.version === 4) {
+    // 1.0.5: pending attacks may say why they happened (PendingAttack.reason); older ones just don't.
+    g.version = 5;
   }
   return g.version === SAVE_VERSION ? (g as GameState) : null;
 }

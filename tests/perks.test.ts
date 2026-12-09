@@ -143,6 +143,13 @@ describe('save migration', () => {
     expect(band(m)!.stance).toBe('hidden');
     endTurn(m); // still playable
   });
+  it('upgrades a version 4 save (attacks without a reason)', () => {
+    const old = structuredClone(newGame(10, {}, 13)) as any;
+    old.version = 4;
+    const m = migrate(old)!;
+    expect(m.version).toBe(SAVE_VERSION);
+    endTurn(m);
+  });
   it('upgrades a version 3 save (no unit holding out yet)', () => {
     const old = structuredClone(newGame(10, {}, 12)) as any;
     old.version = 3;

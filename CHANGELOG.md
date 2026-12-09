@@ -70,6 +70,16 @@ are approved._
 - **Fix: a few wounded never healed.** Healing was a share of the wounded rounded to whole men, so 1 or 2 wounded
   rounded down to nobody, both with Rest and in the weekly recovery. Now at least one man returns each week and with
   each Rest, and the division screen shows exactly what Rest will do (for the band that gets your orders).
+- **Hunted.** A hidden band can still be found by a Crown army that searches its province; before, nothing warned you.
+  Now a band with hunters searching its province is marked **Hunted** (a dashed gold ring on the map), and the
+  visibility panel lists the hunters. How much more you learn depends on your progress:
+  - with nothing: only armies already searching your province;
+  - level 1: also armies marching on it, and when they arrive;
+  - level 2: also the chance a search finds you, as you are and lying low;
+  - level 3: also the chance they follow your trail if you march away.
+  The **Scouts** perk gives one level; the new legacy upgrade **Ears Everywhere** (2 levels, 25 and 50 legacy) gives
+  the others.
+- The attack dialog says how the Crown found you: a search, your trail, your exposure, a sally or a retake.
 - Estimates never show 100% or 0%: they show "over 95%" or "under 5%".
 - **Division details.** Tap any division: men, wounded, how many wounded return or may die next week, what resting would
   heal, wages, morale, XP to the next tier and, for bands, visibility. Crown divisions show only what scouts can see.
@@ -78,7 +88,7 @@ are approved._
 - Map: a red ring marks an exposed band, a small square a band inside a settlement.
 - The main menu shows the version number (read from `package.json` at build time) and the build (the short commit id),
   so you can tell whether your phone has picked up the latest build.
-- Save format version 4. Older saves are converted automatically.
+- Save format version 5. Older saves are converted automatically.
 - While under review, pushes to this branch also deploy to GitHub Pages (this replaces the live site until `main`
   is pushed again). The extra trigger in `.github/workflows/pages.yml` must be removed before merging.
 - **Harder first runs (the rebirth matters).** Without upgrades, a run is meant to end within a few dozen weeks:

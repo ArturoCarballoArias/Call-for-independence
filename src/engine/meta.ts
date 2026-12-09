@@ -18,6 +18,7 @@ export const UPGRADES: UpgradeDef[] = [
   { id: 'tactician', name: 'Field Tactics', desc: '+5% combat strength', max: 5, cost: 40 },
   { id: 'shadows', name: 'Shadows', desc: 'Harder to find or spot in ambush; talk of you dies down faster', max: 4, cost: 30 },
   { id: 'quiet', name: 'Quiet Work', desc: 'Crown alert rises 8% slower; your exposure fades 15% faster', max: 4, cost: 30 },
+  { id: 'informers', name: 'Ears Everywhere', desc: 'Villagers warn you of hunters: armies on their way, then their odds of finding you. Stacks with the Scouts perk', max: 2, cost: 25 },
   { id: 'escape', name: 'Escape Routes', desc: 'Leader is less likely to be captured; retreats fail 15% less often', max: 3, cost: 35 },
   { id: 'secondAction', name: 'Two Hands', desc: '+1 action every week', max: 1, cost: 250 },
 ];

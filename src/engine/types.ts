@@ -145,6 +145,10 @@ export interface PendingAttack {
   siege: boolean;
   /** The garrison left its walls to attack. */
   sally: boolean;
+  /** How the Crown came to attack: searching hunters found the band, followed its trail, it was exposed, a sally or a retake. */
+  reason?: 'search' | 'trail' | 'exposed' | 'sally' | 'retake';
+  /** Trail only: the province the hunters followed the band from. */
+  fromProvinceId?: number;
 }
 
 export interface Kingdom {

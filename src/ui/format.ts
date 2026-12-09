@@ -1,5 +1,6 @@
 import type { Division, GameState } from '../engine/types';
 import { B } from '../engine/balance';
+import { huntThreat } from '../engine/intel';
 import { strongholdOf } from '../engine/util';
 
 export const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
@@ -55,6 +56,8 @@ export function exposureStatus(g: GameState, d: Division): { label: string; cls:
   const sightedHere = !!seen && seen.provinceId === d.provinceId;
   if (e >= B.exposeThreshold)
     return { label: 'Exposed', cls: 'spotted', hint: 'The Crown knows exactly where you are and may attack. You cannot ambush. March to another province and lie low.' };
+  if (huntThreat(g, d).searching.length)
+    return { label: 'Hunted', cls: 'spotted', hint: 'A Crown army is searching this province. Hidden or not, it may find you: march away, or lie low to make it harder.' };
   if (sightedHere) return { label: 'Noticed', cls: 'noticed', hint: 'An informer has reported you here, so hunters may come looking. Moving on throws them off.' };
   if (e >= B.exposeThreshold / 2) return { label: 'Noticed', cls: 'noticed', hint: 'People are talking. A few more loud actions here and you will be exposed.' };
   return { label: 'Hidden', cls: 'unseen', hint: 'Nobody knows you are here. You can ambush.' };
@@ -70,7 +73,25 @@ export function visibilityLines(g: GameState, d: Division): string[] {
     : seen.provinceId === d.provinceId
       ? `Crown report: seen here ${seen.age === 0 ? 'this week' : `${seen.age} week${seen.age > 1 ? 's' : ''} ago`}, forgotten in ${left} week${left > 1 ? 's' : ''} if not seen again.`
       : `The Crown thinks you are in ${g.provinces[seen.provinceId].name}. Its hunters will look there.`;
-  return [`Exposure ${e} / 100 · exposed at ${B.exposeThreshold}.`, report];
+  return [`Exposure ${e} / 100 · exposed at ${B.exposeThreshold}.`, report, ...huntLines(g, d)];
+}
+
+const pc = (v: number) => (v > 0.95 ? 'over 95%' : v < 0.05 ? 'under 5%' : `${Math.round(v * 100)}%`);
+const weeks = (n: number) => (n <= 1 ? 'next week' : `in ${n} weeks`);
+
+/** What the rebels know of the hunters closing in; how much depends on the Scouts perk and Ears Everywhere. */
+export function huntLines(g: GameState, d: Division): string[] {
+  const t = huntThreat(g, d);
+  const p = g.provinces[d.provinceId];
+  const out: string[] = [];
+  const names = (ds: Division[]) => (ds.length === 1 ? ds[0].name : `${ds[0].name} and ${ds.length - 1} more`);
+  if (t.searching.length) out.push(`Hunters: ${names(t.searching)} ${t.searching.length > 1 ? 'are' : 'is'} searching ${p.name} this week.`);
+  for (const c of t.coming.slice(0, 3)) out.push(`Hunters: ${c.d.name} is marching on ${p.name}, arriving ${weeks(c.eta)}; it searches the week after.`);
+  if (t.find) out.push(`A search would find you: ${pc(t.find.stay)} as you are, ${pc(t.find.low)} lying low.`);
+  if (t.trail) out.push(`If you march away and they miss you, they may follow your trail: ${pc(t.trail.min)}–${pc(t.trail.max)}, depending on where you go.`);
+  if (t.level === 0) out.push('Armies on their way give no warning. The Scouts perk or the Ears Everywhere legacy upgrade bring warnings.');
+  else if (!t.searching.length && !t.coming.length) out.push('Hunters: none heading here.');
+  return out;
 }
 
 export const placeLabel = (g: GameState, d: Division) => (d.location === 'settlement' ? `in ${g.provinces[d.provinceId].settlement.name}` : `outskirts of ${g.provinces[d.provinceId].name}`);

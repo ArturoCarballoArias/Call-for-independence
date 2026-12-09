@@ -36,6 +36,16 @@ export function IncomingAttack({ game, pa }: { game: GameState; pa: PendingAttac
   const crownName = f.attackers.length === 1 ? f.attackers[0].name : `${f.attackers[0].name} and ${f.attackers.length - 1} more`;
   const place = pa.location === 'settlement' ? `inside ${p.settlement.name}` : `in the outskirts of ${p.name}`;
   const more = game.pendingAttacks.length - 1;
+  const why =
+    pa.reason === 'search'
+      ? `They searched ${p.name} and found your camp.`
+      : pa.reason === 'trail'
+        ? `They followed your trail from ${game.provinces[pa.fromProvinceId ?? pa.provinceId].name}.`
+        : pa.reason === 'exposed'
+          ? 'Your band was exposed: they knew exactly where you were.'
+          : pa.reason === 'retake'
+            ? `They came to retake ${p.settlement.name}, with you inside.`
+            : null;
 
   return (
     <div className="backdrop">
@@ -49,6 +59,8 @@ export function IncomingAttack({ game, pa }: { game: GameState; pa: PendingAttac
           <div className="small muted" style={{ textAlign: 'center' }}>
             {crownName} {pa.sally ? `sallied out of ${p.settlement.name} to attack` : f.attackers.length > 1 ? 'are attacking' : 'is attacking'} {b.name} {place}.
           </div>
+
+          {why && <div className="small" style={{ textAlign: 'center', marginTop: 6 }}>{why}</div>}
 
           <div className="section-title">If you stand and fight</div>
           {stand ? <ForecastBox f={stand} rebelsAttack={false} rebelName={f.garrisons.length ? `${b.name} and garrison` : b.name} crownName={crownName} /> : <div className="small muted">You have no fighting men.</div>}

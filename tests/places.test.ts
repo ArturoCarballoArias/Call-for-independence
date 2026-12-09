@@ -9,6 +9,7 @@ import { blocked, perform, resolveAttack } from '../src/engine/rebellion';
 import { seededRng } from '../src/engine/rng';
 import { holdOut } from '../src/engine/war';
 import { recover } from '../src/engine/ai';
+import { huntThreat, intelLevel } from '../src/engine/intel';
 import { divisionOutlook } from '../src/engine/outlook';
 import type { Division, GameState } from '../src/engine/types';
 import { band, divisionsAt, isExposed, neighborsOf, totalPop } from '../src/engine/util';
@@ -513,5 +514,56 @@ describe('healing', () => {
       expect(b.wounded).toBe(0);
       expect(people(g)).toBe(before);
     }
+  });
+});
+
+describe('hunt warnings', () => {
+  /** A hidden band with one Crown army hunting it: already in its province (`here`), or two provinces away. */
+  function hunted(here: boolean, upgrades: Record<string, number> = {}) {
+    const g = newGame(10, upgrades, 41);
+    const b = band(g)!;
+    b.exposure = 0;
+    g.kingdom.alert = 80;
+    const far = neighborsOf(neighborsOf(b.provinceId).find((n) => neighborsOf(n).some((m) => m !== b.provinceId && !neighborsOf(b.provinceId).includes(m)))!).find((m) => m !== b.provinceId && !neighborsOf(b.provinceId).includes(m))!;
+    const h = g.divisions.find((d) => d.side === 'crown' && d.kind === 'stateDivision')!;
+    h.provinceId = here ? b.provinceId : far;
+    h.location = 'outskirts';
+    h.task = { type: 'hunt', bandId: b.id, targetProvinceId: b.provinceId, searchTurns: 0 };
+    g.intel.sightings[b.id] = { provinceId: b.provinceId, age: 0 };
+    return { g, b, h };
+  }
+
+  it('a band with hunters searching its province is Hunted, even at 0 exposure', () => {
+    const { g, b } = hunted(true);
+    expect(exposureStatus(g, b).label).toBe('Hunted');
+    expect(huntThreat(g, b).searching.length).toBe(1);
+  });
+
+  it('warnings improve with the Scouts perk and Ears Everywhere', () => {
+    const base = hunted(false);
+    expect(intelLevel(base.g)).toBe(0);
+    expect(huntThreat(base.g, base.b).coming).toEqual([]);
+    const one = hunted(false, { informers: 1 });
+    expect(huntThreat(one.g, one.b).coming[0].eta).toBe(2);
+    expect(huntThreat(one.g, one.b).find).toBeUndefined();
+    const two = hunted(true, { informers: 2 });
+    const f = huntThreat(two.g, two.b).find!;
+    expect(f.low).toBeLessThan(f.stay);
+    two.g.rebellion.perks.push('scouts');
+    expect(intelLevel(two.g)).toBe(3);
+    expect(huntThreat(two.g, two.b).trail!.max).toBeGreaterThan(0);
+  });
+
+  it('an attack says how the Crown found you', () => {
+    for (let seed = 0; seed < 40; seed++) {
+      const { g } = hunted(true);
+      g.rngState = seed * 613;
+      moveAndFight(g);
+      const pa = g.pendingAttacks[0];
+      if (!pa) continue;
+      expect(pa.reason).toBe('search');
+      return;
+    }
+    throw new Error('the hunters never found the band');
   });
 });
