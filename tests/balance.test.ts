@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { playRun } from './bot';
+import { playRun, type BotStyle } from './bot';
 import { UPGRADES } from '../src/engine/meta';
 import { legacyEarned } from '../src/engine/meta';
 
@@ -16,19 +16,27 @@ const summarize = (games: ReturnType<typeof playRun>[]) => {
   };
 };
 
+const maxed = Object.fromEntries(UPGRADES.map((u) => [u.id, u.max]));
+const runs = (style: BotStyle, upgrades = {}, offset = 1) => Array.from({ length: 30 }, (_, i) => playRun(i + offset, upgrades, 300, style));
+
+/**
+ * The game is a roguelike: a first run should be short and hard whatever the play style, and legacy upgrades should
+ * be what makes the rebellion a threat. Two bots: a cautious one and an aggressive raider that ambushes and retreats.
+ */
 describe('balance', () => {
-  it('first run: very hard, but not instant death', () => {
-    const games = Array.from({ length: 30 }, (_, i) => playRun(i + 1));
-    const s = summarize(games);
-    console.log('first run', s, games.slice(0, 6).map((g) => g.endReason));
-    expect(s.wins).toBe(0);
-    expect(s.medianTurns).toBeGreaterThan(8);
-  });
-  it('fully upgraded: the rebellion becomes a real threat', () => {
-    const maxed = Object.fromEntries(UPGRADES.map((u) => [u.id, u.max]));
-    const games = Array.from({ length: 30 }, (_, i) => playRun(i + 100, maxed));
-    const s = summarize(games);
-    console.log('maxed', s);
-    expect(s.avgProvinces).toBeGreaterThan(summarize(Array.from({ length: 10 }, (_, i) => playRun(i + 1))).avgProvinces);
-  });
+  for (const style of ['cautious', 'raider'] as const) {
+    it(`first run (${style}): very hard, but not instant death`, () => {
+      const s = summarize(runs(style));
+      console.log(`first run ${style}`, s);
+      expect(s.wins).toBe(0);
+      expect(s.medianTurns).toBeGreaterThan(8);
+      expect(s.medianTurns).toBeLessThan(45);
+    });
+    it(`fully upgraded (${style}): clearly stronger than a first run`, () => {
+      const first = summarize(runs(style));
+      const s = summarize(runs(style, maxed, 100));
+      console.log(`maxed ${style}`, s);
+      expect(s.medianTurns).toBeGreaterThan(first.medianTurns * 1.8);
+    });
+  }
 });

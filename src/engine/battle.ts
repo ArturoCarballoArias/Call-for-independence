@@ -14,6 +14,20 @@ export interface BattleOptions {
   /** Ambush bonus multiplier for the first round. */
   ambushPower?: number;
   maxRounds?: number;
+  /** Ambush strike: if neither side breaks, the attacker slips away after maxRounds with no pursuit. */
+  hitAndRun?: boolean;
+  /** Hit-and-run only: how many defenders can fight back, as a multiple of the attacker's men (default 4). */
+  reach?: number;
+  /** Share of the defender's casualties who die rather than fall wounded (default 0.4). */
+  killShare?: number;
+  /** Surprise tuning (defaults are a field ambush): first-volley lethality, defender morale shock, defender's round-1 answer. */
+  shock?: number;
+  panic?: number;
+  reply?: number;
+  /** Defenders fighting on ground they know (a rising in their own streets): power multiplier once surprise wears off. */
+  homeGround?: number;
+  /** Spread of each side's fortune of the day (default 0.35). Street fighting is more of a gamble. */
+  fortune?: number;
   attackerName: string;
   defenderName: string;
 }
@@ -103,8 +117,11 @@ export function fight(attackers: Division[], defenders: Division[], o: BattleOpt
   const walls = 1 + 0.4 * o.walls;
   const lethality = 0.05;
   // Fortune of the day: leadership, weather, a misread order. Fixed for the whole battle.
-  const fortuneA = rng.noise(0.35);
-  const fortuneD = rng.noise(0.35);
+  const fortuneA = rng.noise(o.fortune ?? 0.35);
+  const fortuneD = rng.noise(o.fortune ?? 0.35);
+  // A hit-and-run strike from cover: the column can barely answer, and the ambushers never face its full mass.
+  // In a town's streets there is no column strung out on a road: the whole garrison can answer.
+  const hitRunStrike = !!o.hitAndRun && o.ambush && !o.homeGround;
 
   for (let r = 1; r <= maxRounds; r++) {
     const a = strength(A);
@@ -116,15 +133,18 @@ export function fight(attackers: Division[], defenders: Division[], o: BattleOpt
     const pa = a * A.quality * moraleF(A.morale) * (o.attackerBonus ?? 1) * surprise * fortuneA * rng.noise(0.18);
     // Walls and ground help the defender; an ambushed force cannot use either at first.
     const ground = o.ambush && r <= 2 ? 1 : terrain * walls;
-    const pd = d * D.quality * moraleF(D.morale) * (o.defenderBonus ?? 1) * ground * (o.ambush && r === 1 ? 0.5 : 1) * fortuneD * rng.noise(0.18);
+    // In a hit-and-run strike only the stretch of the column the band falls on can fight back.
+    const engaged = hitRunStrike ? Math.min(d, a * (o.reach ?? 4)) : d;
+    const home = o.homeGround && (!o.ambush || r >= 2) ? o.homeGround : 1;
+    const pd = engaged * D.quality * moraleF(D.morale) * (o.defenderBonus ?? 1) * ground * home * (o.ambush && r === 1 ? (o.reply ?? 0.5) : 1) * (hitRunStrike ? (r === 1 ? 0.5 : 0.6) : 1) * fortuneD * rng.noise(0.18);
 
     // Losses per round are capped so a battle never ends in a single instant.
     // The first volley of an ambush is especially deadly.
-    const shock = o.ambush && r === 1 ? 1.8 : 1;
+    const shock = o.ambush && r === 1 ? (o.shock ?? 1.8) : 1;
     const lossD = Math.min(d * 0.35, pa * lethality * shock * (1 / (o.ambush && r <= 2 ? 1 : walls)));
     const lossA = Math.min(a * 0.35, pd * lethality);
     const la = applyLosses(A, lossA, rng, 0.4);
-    const ld = applyLosses(D, lossD, rng, 0.4);
+    const ld = applyLosses(D, lossD, rng, o.killShare ?? 0.4);
 
     // Morale drains with losses and with the feeling of being outmatched. Chance plays its part:
     // a fallen standard or a timely charge can swing a wavering line.
@@ -132,10 +152,10 @@ export function fight(attackers: Division[], defenders: Division[], o: BattleOpt
     const ratioD = pa / Math.max(1, pd);
     const drain = (lost: number, start: number, ratio: number) =>
       ((lost / Math.max(1, start)) * 210 + Math.min(16, Math.max(0, ratio - 0.9) * 7) - (ratio < 0.75 ? 3 : 0)) * rng.noise(0.45) + rng.range(-1.5, 2.5);
-    A.morale -= drain(la, A.start, ratioA);
+    A.morale -= drain(la, A.start, hitRunStrike ? 0.9 : ratioA);
     D.morale -= drain(ld, D.start, ratioD);
     // Ambushed troops panic easily.
-    if (o.ambush && r === 1) D.morale -= 22 * ((o.ambushPower ?? 2.2) / 2.2);
+    if (o.ambush && r === 1) D.morale -= o.panic ?? 22 * ((o.ambushPower ?? 2.2) / 2.2);
 
     let note = `Round ${r}: ${o.attackerName} lose ${la}, ${o.defenderName} lose ${ld}.`;
     if (o.ambush && r === 1) note = `Round 1: the ambush springs! ${o.defenderName} lose ${ld}, ${o.attackerName} lose ${la}.`;
@@ -156,7 +176,7 @@ export function fight(attackers: Division[], defenders: Division[], o: BattleOpt
       break;
     }
     // An attacker failing against walls or a defender heavily outmatched may withdraw in good order.
-    if (r >= 2 && lostA > (o.walls > 0 ? 0.12 : 0.22) && ratioA > 1.15 && rng.chance(o.walls > 0 ? 0.6 : 0.5)) {
+    if (!hitRunStrike && r >= 2 && lostA > (o.walls > 0 ? 0.12 : 0.22) && ratioA > 1.15 && rng.chance(o.walls > 0 ? 0.6 : 0.5)) {
       A.state = 'withdrew';
       break;
     }
@@ -166,34 +186,45 @@ export function fight(attackers: Division[], defenders: Division[], o: BattleOpt
     }
   }
 
+  // Hit and run: the ambushers melt away before the column can turn on them.
+  const hitRun = !!o.hitAndRun && A.state === 'fighting' && D.state === 'fighting' && strength(A) > 0;
+
   // Pursuit.
-  const pursue = (loser: Side, winner: Side, routed: boolean, winnerName: string, loserName: string) => {
+  const pursue = (loser: Side, winner: Side, routed: boolean, winnerName: string, loserName: string, takePrisoners = true) => {
     const winnerPower = strength(winner) * winner.quality;
     const loserPower = Math.max(1, strength(loser) * loser.quality);
     const ratio = Math.min(3, winnerPower / loserPower);
     const frac = routed ? 0.08 + 0.07 * ratio : 0.02 + 0.02 * ratio;
     const before = strength(loser);
-    const n = applyLosses(loser, before * frac * rng.noise(0.3), rng, 0.35, routed ? 0.45 : 0.15);
+    const n = applyLosses(loser, before * frac * rng.noise(0.3), rng, 0.35, takePrisoners ? (routed ? 0.45 : 0.15) : 0);
     // A beaten side abandons many of its wounded on the field.
     let abandoned = 0;
     for (const d of loser.divs) {
-      const left = Math.round(d.wounded * (routed ? 0.5 : 0.2));
+      // Hit-and-run raiders leave at once: the wounded are carried off by their own side.
+      const left = takePrisoners ? Math.round(d.wounded * (routed ? 0.5 : 0.2)) : 0;
       d.wounded -= left;
       abandoned += left;
     }
-    loser.captured += Math.round(abandoned * 0.6);
-    loser.killed += abandoned - Math.round(abandoned * 0.6);
+    const taken = takePrisoners ? Math.round(abandoned * 0.6) : 0;
+    loser.captured += taken;
+    loser.killed += abandoned - taken;
     loser.wounded -= abandoned;
     rounds.push(
       routed
         ? `${loserName} break and flee. ${winnerName} pursue, cutting down or capturing ${n + abandoned} more.`
-        : `${loserName} withdraw in good order, losing ${n + abandoned} in the retreat.`,
+        : `${loserName} fall back, losing ${n + abandoned} in the retreat.`,
     );
   };
-  if (A.state === 'routed') pursue(A, D, true, o.defenderName, o.attackerName);
+  if (o.hitAndRun && A.state !== 'routed' && (D.state === 'routed' || D.state === 'withdrew')) {
+    // Ambushers melt away: they never stay to run down a broken column.
+    // Only stragglers are cut down: a light pursuit, whether the column broke or fell back.
+    pursue(D, A, false, o.attackerName, o.defenderName, false);
+    rounds[rounds.length - 1] += ` ${o.attackerName} vanish before they can rally.`;
+  } else if (A.state === 'routed') pursue(A, D, true, o.defenderName, o.attackerName);
   else if (A.state === 'withdrew') pursue(A, D, false, o.defenderName, o.attackerName);
   else if (D.state === 'routed') pursue(D, A, true, o.attackerName, o.defenderName);
   else if (D.state === 'withdrew') pursue(D, A, false, o.attackerName, o.defenderName);
+  else if (hitRun) rounds.push(`${o.attackerName} vanish into the country before ${o.defenderName} can form up.`);
   else rounds.push('Night falls. Neither side gives way and the field is left undecided.');
 
   const lostA = 1 - strength(A) / Math.max(1, A.start);
@@ -203,17 +234,20 @@ export function fight(attackers: Division[], defenders: Division[], o: BattleOpt
   else if (D.state === 'withdrew') outcome = lostA > 0.3 ? 'pyrrhic_victory' : 'victory';
   else if (A.state === 'routed') outcome = lostA > 0.55 ? 'rout' : 'defeat';
   else if (A.state === 'withdrew') outcome = 'repulsed';
+  else if (hitRun) outcome = 'ambush_success';
   else outcome = 'stalemate';
+  if (o.hitAndRun && A.state === 'fighting') A.state = 'withdrew';
 
   // Experience: everyone who survives learns; more from beating better men.
-  const attackerWon = ['decisive_victory', 'victory', 'pyrrhic_victory'].includes(outcome);
+  const attackerWon = isWin(outcome);
   const defenderWon = ['repulsed', 'defeat', 'rout'].includes(outcome);
   const award = (s: Side, enemy: Side, won: boolean, drawn: boolean) => {
     const rel = Math.min(2, enemy.quality / s.quality);
     const sizeRel = Math.min(2, Math.sqrt(enemy.start / Math.max(1, s.start)));
     const base = 15 + rounds.length * 4;
-    const amount = base * rel * (0.6 + 0.4 * sizeRel) * (won ? 1.6 : drawn ? 1.1 : 0.7);
-    for (const d of s.divs) if (d.soldiers > 0) gainXp(d, amount * (d.xp > 600 ? 0.5 : 1));
+    // Even a beating teaches the survivors something, the wounded included.
+    const amount = base * rel * (0.6 + 0.4 * sizeRel) * (won ? 1.6 : drawn ? 1.1 : 0.8);
+    for (const d of s.divs) if (d.soldiers + d.wounded > 0) gainXp(d, amount * (d.xp > 600 ? 0.5 : 1));
   };
   award(A, D, attackerWon, outcome === 'stalemate');
   award(D, A, defenderWon, outcome === 'stalemate');
@@ -235,7 +269,7 @@ export function fight(attackers: Division[], defenders: Division[], o: BattleOpt
     result: strength(s) <= 0 && s.divs.every((d) => d.wounded === 0) ? 'destroyed' : s.state === 'fighting' ? 'held' : s.state,
     divisions: s.divs.map((d) => {
       const b = s.before.get(d.id)!;
-      return { id: d.id, name: d.name, before: b.soldiers, after: d.soldiers, tierBefore: tierOf(b.xp), tierAfter: tierOf(d.xp) };
+      return { id: d.id, name: d.name, before: b.soldiers, after: d.soldiers, tierBefore: tierOf(b.xp), tierAfter: tierOf(d.xp), xpBefore: b.xp, xpAfter: d.xp };
     }),
   });
   return {
@@ -256,6 +290,7 @@ export const OUTCOME_LABEL: Record<BattleOutcome, string> = {
   repulsed: 'Repulsed',
   defeat: 'Defeat',
   rout: 'Rout',
+  ambush_success: 'Ambush Sprung',
 };
 
 /** The same outcome seen from the other side. */
@@ -267,8 +302,9 @@ export const MIRROR: Record<BattleOutcome, BattleOutcome> = {
   repulsed: 'victory',
   defeat: 'victory',
   rout: 'decisive_victory',
+  ambush_success: 'defeat',
 };
 
 export function isWin(o: BattleOutcome): boolean {
-  return o === 'decisive_victory' || o === 'victory' || o === 'pyrrhic_victory';
+  return o === 'decisive_victory' || o === 'victory' || o === 'pyrrhic_victory' || o === 'ambush_success';
 }

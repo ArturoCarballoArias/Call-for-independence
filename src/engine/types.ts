@@ -11,8 +11,12 @@ export type DivisionKind =
   | 'militia'
   | 'rebelBand'
   | 'rebelGarrison';
+/** What an ambush is for: cut men down, seize the pay chest, or burn the column's supplies. */
+export type AmbushGoal = 'kill' | 'plunder' | 'burn';
 export type Tier = 'Green' | 'Trained' | 'Regular' | 'Veteran' | 'Elite';
 export type Stance = 'none' | 'hidden' | 'ambush';
+/** Where in a province a division stands: the open country around the settlement, or inside it. */
+export type Place = 'outskirts' | 'settlement';
 
 export interface Settlement {
   name: string;
@@ -64,6 +68,8 @@ export interface Division {
   stateId: number | null;
   homeProvinceId: number;
   provinceId: number;
+  /** Outskirts or inside the settlement of `provinceId`. */
+  location: Place;
   soldiers: number;
   wounded: number;
   xp: number; // 0..1000
@@ -75,6 +81,14 @@ export interface Division {
   stance?: Stance;
   /** Rebel bands only: did this band do something loud this week (raid, attack, battle)? */
   loud?: boolean;
+  /** Crown units only: weeks left on guard after being ambushed (spots ambushes more often). */
+  wary?: number;
+  /** Weeks spent holding out in the settlement's stronghold after being routed in its streets. Undefined when not fortified. */
+  fortified?: number;
+  /** Weeks its burned stores keep a unit at home from refilling its ranks. */
+  unsupplied?: number;
+  /** Rebel bands only: 0..100, how much attention the band has drawn where it is. Exposed at B.exposeThreshold. */
+  exposure?: number;
 }
 
 export interface RebelStats {
@@ -120,6 +134,23 @@ export interface CrownIntel {
   sightings: Record<number, Sighting>;
 }
 
+/** A Crown attack on a rebel band, waiting for the player to fight or withdraw. */
+export interface PendingAttack {
+  id: number;
+  provinceId: number;
+  location: Place;
+  attackerIds: number[];
+  bandId: number;
+  /** The band defends walls (inside a rebel-held settlement). */
+  siege: boolean;
+  /** The garrison left its walls to attack. */
+  sally: boolean;
+  /** How the Crown came to attack: searching hunters found the band, followed its trail, it was exposed, a sally or a retake. */
+  reason?: 'search' | 'trail' | 'exposed' | 'sally' | 'retake';
+  /** Trail only: the province the hunters followed the band from. */
+  fromProvinceId?: number;
+}
+
 export interface Kingdom {
   name: string;
   king: string;
@@ -130,7 +161,7 @@ export interface Kingdom {
 
 export interface SideReport {
   name: string;
-  divisions: { id: number; name: string; before: number; after: number; tierBefore: Tier; tierAfter: Tier }[];
+  divisions: { id: number; name: string; before: number; after: number; tierBefore: Tier; tierAfter: Tier; xpBefore: number; xpAfter: number }[];
   start: number;
   killed: number;
   wounded: number;
@@ -146,7 +177,9 @@ export type BattleOutcome =
   | 'stalemate'
   | 'repulsed'
   | 'defeat'
-  | 'rout';
+  | 'rout'
+  /** Hit-and-run ambush: the ambushers struck and got away before the column could recover. */
+  | 'ambush_success';
 
 export interface BattleReport {
   id: number;
@@ -162,6 +195,11 @@ export interface BattleReport {
   defender: SideReport;
   rounds: string[];
   seenByPlayer: boolean;
+  /** Player ambushes only. */
+  ambushGoal?: AmbushGoal;
+  ambushResult?: { sprung: boolean; coin?: number; burned?: number };
+  /** A rising whose plot leaked: fought without surprise. */
+  risingBetrayed?: boolean;
 }
 
 export interface LogEntry {
@@ -191,6 +229,9 @@ export interface GameState {
   nextBattleId: number;
   rebellion: Rebellion;
   intel: CrownIntel;
+  /** Crown attacks on exposed bands, answered by the player at the start of the week. */
+  pendingAttacks: PendingAttack[];
+  nextAttackId: number;
   battles: BattleReport[];
   log: LogEntry[];
   /** Upgrades active for this run (snapshot of meta at run start). */

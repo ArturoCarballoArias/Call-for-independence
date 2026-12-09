@@ -11,7 +11,7 @@ export interface PerkDef {
 
 export const PERKS: PerkDef[] = [
   { id: 'quartermaster', name: 'Quartermaster', desc: 'Rebel wages cost 15% less.' },
-  { id: 'scouts', name: 'Scouts', desc: 'Know when the Crown has spotted your bands, get warned of hunters 2 provinces away, and spring ambushes on wary columns more often.' },
+  { id: 'scouts', name: 'Scouts', desc: 'Know when the Crown has spotted your bands, better warnings of hunters (+1 intel, stacks with Ears Everywhere), and spring ambushes on wary columns more often.' },
   { id: 'drillmasters', name: 'Drillmasters', desc: 'Rebel divisions gain 25% more experience from battle.' },
   { id: 'firebrand', name: 'Firebrand', desc: 'Agitating also raises sympathy in neighbouring provinces, at half strength.' },
   { id: 'forcedMarch', name: 'Forced March', desc: 'Once per week, a march costs no action.' },
