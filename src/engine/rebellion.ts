@@ -4,6 +4,7 @@ import { ambushReward, applyAmbushReward, battlePlan, clampRearguard, openBattle
 import { rebelRecruitable, recruitRebels, RECRUIT_ROLL, transferSoldiers } from './recruitment';
 import type { AmbushGoal, Division, GameState } from './types';
 import { activeBand, addAlert, addExposure, clamp, strongholdOf, divisionsAt, divisionsIn, fmt, hasPerk, isAdjacent, isExposed, log, neighborsOf, rebelBands, rngOf, the, The } from './util';
+import { restHeals } from './outlook';
 import { checkLevelUp } from './perks';
 import type { Rng } from './rng';
 import { engage, retreat } from './war';
@@ -299,11 +300,12 @@ function act(g: GameState, a: RebelAction, b: Division, rng: Rng): ActionResult 
       log(g, `${The(b.name)} lies in wait in ${p.name}.`);
       return { ok: true, message: 'Any enemy column entering this province this week will be ambushed.' };
     case 'rest': {
-      const healed = Math.round(b.wounded * 0.3);
+      const healed = restHeals(b);
       b.wounded -= healed;
       b.soldiers += healed;
       b.morale = clamp(b.morale + 15, 0, 100);
-      return { ok: true, message: `The band rests. ${healed} wounded return to the ranks.` };
+      const who = healed === 0 ? 'No one is wounded.' : healed === 1 ? '1 wounded man returns to the ranks.' : `${healed} wounded return to the ranks.`;
+      return { ok: true, message: `The band rests. ${who}` };
     }
     case 'enterSettlement': {
       const s = p.settlement;

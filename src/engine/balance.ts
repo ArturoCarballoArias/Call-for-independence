@@ -20,6 +20,7 @@ export const B = {
   // Wounded
   woundedRecover: 0.22,
   woundedDie: 0.04,
+  restHeal: 0.3, // share of a band's wounded that a week of Rest returns at once (at least one man)
 
   // Alert
   alertDecay: 1.5,

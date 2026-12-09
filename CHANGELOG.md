@@ -67,6 +67,9 @@ are approved._
   - from inside (after sneaking in) it is a surprise strike like a rising, and a fair gamble (about 1 in 2);
   - either way the raiders grab what they can and go: beaten defenders stay in their town, and no one is chased down or
     taken prisoner. A raid from inside that routs the garrison still sends it into its stronghold.
+- **Fix: a few wounded never healed.** Healing was a share of the wounded rounded to whole men, so 1 or 2 wounded
+  rounded down to nobody, both with Rest and in the weekly recovery. Now at least one man returns each week and with
+  each Rest, and the division screen shows exactly what Rest will do (for the band that gets your orders).
 - Estimates never show 100% or 0%: they show "over 95%" or "under 5%".
 - **Division details.** Tap any division: men, wounded, how many wounded return or may die next week, what resting would
   heal, wages, morale, XP to the next tier and, for bands, visibility. Crown divisions show only what scouts can see.
@@ -92,7 +95,7 @@ are approved._
     **Shadows** also makes ambushes harder to spot and talk of you fade faster; **Quiet Work** also slows the alert floor
     and makes exposure fade faster; **Escape Routes** also makes retreats fail less often.
   - Legacy rewards deeds more than survival: weeks survived ×0.5, battles won ×8, provinces taken ×30.
-  - Balance bots (30 runs each, first run / all upgrades): cautious median 43 / 237 weeks, raider 11 / 52 weeks; no
+  - Balance bots (30 runs each, first run / all upgrades): cautious median 43 / 300 weeks (the test's cap), raider 11 / 58 weeks; no
     wins. Maxed raiders earn about 35× the legacy of a first run.
 
 ## 1.0.4: Fix for a white screen on some phones

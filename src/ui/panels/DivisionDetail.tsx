@@ -85,7 +85,12 @@ export function DivisionDetail({ game, id }: { game: GameState; id: number }) {
                   <Row k="Wounded returning to the ranks" v={`~${fmt(o.woundedRecover)}`} />
                   <Row k="Wounded who may die" v={`~${fmt(o.woundedDie)}`} />
                   <Row k="Still recovering after that" v={`~${fmt(d.wounded - o.woundedRecover - o.woundedDie)}`} />
-                  {d.kind === 'rebelBand' && <Row k="Resting now would return" v={`${fmt(o.restHeals)} at once`} />}
+                  {d.kind === 'rebelBand' &&
+                    (d.id === game.rebellion.activeBandId ? (
+                      <Row k="Resting now would return" v={`${fmt(o.restHeals)} at once`} />
+                    ) : (
+                      <Row k="Resting now would return" v={`${fmt(o.restHeals)} · give this band orders first`} />
+                    ))}
                 </>
               ) : (
                 <div className="small muted">No wounded.</div>

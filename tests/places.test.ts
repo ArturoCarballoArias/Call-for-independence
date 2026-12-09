@@ -8,6 +8,8 @@ import { exposureStatus } from '../src/ui/format';
 import { blocked, perform, resolveAttack } from '../src/engine/rebellion';
 import { seededRng } from '../src/engine/rng';
 import { holdOut } from '../src/engine/war';
+import { recover } from '../src/engine/ai';
+import { divisionOutlook } from '../src/engine/outlook';
 import type { Division, GameState } from '../src/engine/types';
 import { band, divisionsAt, isExposed, neighborsOf, totalPop } from '../src/engine/util';
 
@@ -484,6 +486,32 @@ describe('raids on a settlement', () => {
       expect(people(g)).toBe(before);
       expect(gar.provinceId).toBe(band(g)!.provinceId);
       expect(g.battles.at(-1)!.defender.captured).toBe(0);
+    }
+  });
+});
+
+describe('healing', () => {
+  it('a lone wounded man is returned by Rest, as the division screen promises', () => {
+    const g = newGame(10, {}, 31);
+    const b = band(g)!;
+    b.wounded = 1;
+    const promised = divisionOutlook(g, b).restHeals;
+    expect(promised).toBe(1);
+    const men = b.soldiers;
+    perform(g, { type: 'rest' });
+    expect(b.wounded).toBe(0);
+    expect(b.soldiers).toBe(men + promised);
+  });
+
+  it('a handful of wounded heal over the weeks instead of staying wounded forever', () => {
+    for (const n of [1, 2, 3]) {
+      const g = newGame(10, {}, 32);
+      const b = band(g)!;
+      b.wounded = n;
+      const before = people(g);
+      for (let i = 0; i < 4; i++) recover(g);
+      expect(b.wounded).toBe(0);
+      expect(people(g)).toBe(before);
     }
   });
 });

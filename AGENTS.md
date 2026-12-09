@@ -71,7 +71,8 @@ src/
                              sneakChance(), pendingForces(), retreatOdds()
     forecast.ts              estimates for the UI: forecastBattle() (simulates fight() on copies with its own RNG,
                              never changes the game), forecastAction(), forecastRecruit(), forecastStand()
-    outlook.ts               weeklyWounds(), moraleRecovery() (used by recover()) and divisionOutlook() for the UI
+    outlook.ts               weeklyWounds(), moraleRecovery() (used by recover()), restHeals() (used by the Rest action)
+                             and divisionOutlook() for the UI; healing always returns at least one man
     ai.ts                    Crown turn: updateIntel → assignTasks → moveAndFight (queues attacks) → replenish →
                              scoutReports; also recover() (healing and morale, called by endTurn)
     war.ts                   battleOptions() (terrain, walls, bonuses); engage(): runs a battle in the world and applies every consequence
@@ -232,8 +233,8 @@ After changing balance, run `npx vitest run tests/balance.test.ts --silent=false
 |---|---|---|---|
 | First run, cautious bot | 0 | ~43 | ~33 |
 | First run, raider bot | 0 | ~11 | ~20 |
-| All upgrades maxed, cautious | 0 | ~237 | ~525 |
-| All upgrades maxed, raider | 0 | ~52 | ~720 |
+| All upgrades maxed, cautious | 0 | ~300 (the cap) | ~570 |
+| All upgrades maxed, raider | 0 | ~58 | ~695 |
 
 The bots are simple, so treat these as relative numbers, not as how a human will do. Legacy rewards deeds (battles won
 ×8, provinces taken ×30) more than weeks survived (×0.5), so hiding for a long time earns little. All upgrades cost about

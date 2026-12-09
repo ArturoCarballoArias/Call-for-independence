@@ -7,9 +7,16 @@ import { hasPerk, isExposed } from './util';
 /** How many wounded return to the ranks and how many die at the end of this week. Used by recover(). */
 export function weeklyWounds(g: GameState, d: Division): { recover: number; die: number } {
   const care = d.side === 'rebel' && hasPerk(g, 'surgeons');
-  const recover = Math.round(d.wounded * (B.woundedRecover + (care ? 0.15 : 0)));
   const die = Math.round(d.wounded * B.woundedDie * (care ? 0.5 : 1));
+  // At least one man a week gets back on his feet: small numbers must not round down to nobody.
+  const rate = Math.round(d.wounded * (B.woundedRecover + (care ? 0.15 : 0)));
+  const recover = Math.min(d.wounded - die, d.wounded > 0 ? Math.max(1, rate) : 0);
   return { recover, die };
+}
+
+/** Wounded the Rest action returns to the ranks at once: a share of them, and always at least one. */
+export function restHeals(d: Division): number {
+  return d.wounded > 0 ? Math.min(d.wounded, Math.max(1, Math.round(d.wounded * B.restHeal))) : 0;
 }
 
 /** Morale a division regains in a week, and the most it can reach by resting. */
@@ -51,7 +58,7 @@ export function divisionOutlook(g: GameState, d: Division): DivisionOutlook {
     tierProgress: Math.min(1, (d.xp - TIERS[i].min) / Math.max(1, top - TIERS[i].min)),
     woundedRecover: w.recover,
     woundedDie: w.die,
-    restHeals: Math.round(d.wounded * 0.3),
+    restHeals: restHeals(d),
     wagesPerWeek: upkeep(d) * qm,
     morale: moraleRecovery(d),
     exposed: d.kind === 'rebelBand' && isExposed(d),
