@@ -26,6 +26,8 @@ export interface EngageOptions {
   hitAndRun?: boolean;
   reach?: number;
   killShare?: number;
+  /** Rebels rising inside a Crown settlement: a milder surprise, the garrison knows the streets, the townsfolk take sides. */
+  rising?: boolean;
   title?: string;
 }
 
@@ -35,17 +37,23 @@ export function battleOptions(g: GameState, attackers: Division[], defenders: Di
   const attackerSide = attackers[0].side;
   const rebelBonus = rebelPowerBonus(g);
   const stubborn = attackerSide === 'crown' && hasPerk(g, 'stubborn') ? 1.1 : 1;
+  // Townsfolk side with whoever they favour: they bar doors, show the way, or raise the alarm.
+  const town = opt.rising ? (B.risingTown * (p.sympathy - 50)) / 50 : 0;
+  const rising = opt.rising
+    ? { ambushPower: B.risingPower * (1 + 0.15 * (g.upgrades.ambush ?? 0)), shock: B.risingShock, panic: B.risingPanic, reply: B.risingReply, homeGround: B.risingHome, fortune: B.risingFortune }
+    : {};
   return {
     terrain: p.terrain,
     walls: opt.siege ? p.settlement.walls : 0,
     ambush: !!opt.ambush,
     ambushPower: attackerSide === 'rebel' ? 2.4 * (1 + 0.15 * (g.upgrades.ambush ?? 0)) : 2,
-    attackerBonus: attackerSide === 'rebel' ? rebelBonus : 1,
-    defenderBonus: attackerSide === 'rebel' ? 1 : rebelBonus * stubborn,
+    attackerBonus: (attackerSide === 'rebel' ? rebelBonus : 1) * (1 + town),
+    defenderBonus: (attackerSide === 'rebel' ? 1 : rebelBonus * stubborn) * (1 - town),
     maxRounds: opt.maxRounds,
     hitAndRun: opt.hitAndRun,
     reach: opt.reach,
     killShare: opt.killShare,
+    ...rising,
     attackerName: sideName(attackers),
     defenderName: sideName(defenders),
   };

@@ -20,6 +20,14 @@ export interface BattleOptions {
   reach?: number;
   /** Share of the defender's casualties who die rather than fall wounded (default 0.4). */
   killShare?: number;
+  /** Surprise tuning (defaults are a field ambush): first-volley lethality, defender morale shock, defender's round-1 answer. */
+  shock?: number;
+  panic?: number;
+  reply?: number;
+  /** Defenders fighting on ground they know (a rising in their own streets): power multiplier once surprise wears off. */
+  homeGround?: number;
+  /** Spread of each side's fortune of the day (default 0.35). Street fighting is more of a gamble. */
+  fortune?: number;
   attackerName: string;
   defenderName: string;
 }
@@ -109,8 +117,8 @@ export function fight(attackers: Division[], defenders: Division[], o: BattleOpt
   const walls = 1 + 0.4 * o.walls;
   const lethality = 0.05;
   // Fortune of the day: leadership, weather, a misread order. Fixed for the whole battle.
-  const fortuneA = rng.noise(0.35);
-  const fortuneD = rng.noise(0.35);
+  const fortuneA = rng.noise(o.fortune ?? 0.35);
+  const fortuneD = rng.noise(o.fortune ?? 0.35);
   // A hit-and-run strike from cover: the column can barely answer, and the ambushers never face its full mass.
   const hitRunStrike = !!o.hitAndRun && o.ambush;
 
@@ -126,11 +134,12 @@ export function fight(attackers: Division[], defenders: Division[], o: BattleOpt
     const ground = o.ambush && r <= 2 ? 1 : terrain * walls;
     // In a hit-and-run strike only the stretch of the column the band falls on can fight back.
     const engaged = hitRunStrike ? Math.min(d, a * (o.reach ?? 4)) : d;
-    const pd = engaged * D.quality * moraleF(D.morale) * (o.defenderBonus ?? 1) * ground * (o.ambush && r === 1 ? 0.5 : 1) * (hitRunStrike ? (r === 1 ? 0.5 : 0.6) : 1) * fortuneD * rng.noise(0.18);
+    const home = o.homeGround && (!o.ambush || r >= 2) ? o.homeGround : 1;
+    const pd = engaged * D.quality * moraleF(D.morale) * (o.defenderBonus ?? 1) * ground * home * (o.ambush && r === 1 ? (o.reply ?? 0.5) : 1) * (hitRunStrike ? (r === 1 ? 0.5 : 0.6) : 1) * fortuneD * rng.noise(0.18);
 
     // Losses per round are capped so a battle never ends in a single instant.
     // The first volley of an ambush is especially deadly.
-    const shock = o.ambush && r === 1 ? 1.8 : 1;
+    const shock = o.ambush && r === 1 ? (o.shock ?? 1.8) : 1;
     const lossD = Math.min(d * 0.35, pa * lethality * shock * (1 / (o.ambush && r <= 2 ? 1 : walls)));
     const lossA = Math.min(a * 0.35, pd * lethality);
     const la = applyLosses(A, lossA, rng, 0.4);
@@ -145,7 +154,7 @@ export function fight(attackers: Division[], defenders: Division[], o: BattleOpt
     A.morale -= drain(la, A.start, hitRunStrike ? 0.9 : ratioA);
     D.morale -= drain(ld, D.start, ratioD);
     // Ambushed troops panic easily.
-    if (o.ambush && r === 1) D.morale -= 22 * ((o.ambushPower ?? 2.2) / 2.2);
+    if (o.ambush && r === 1) D.morale -= o.panic ?? 22 * ((o.ambushPower ?? 2.2) / 2.2);
 
     let note = `Round ${r}: ${o.attackerName} lose ${la}, ${o.defenderName} lose ${ld}.`;
     if (o.ambush && r === 1) note = `Round 1: the ambush springs! ${o.defenderName} lose ${ld}, ${o.attackerName} lose ${la}.`;

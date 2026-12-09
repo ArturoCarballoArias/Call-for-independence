@@ -39,6 +39,16 @@ are approved._
     armies. The risk is being spotted first (more likely for big bands, big columns and hunters who know you are
     near): then it is an open battle with no surprise. The dialog shows both cases, and the expected loot.
   - The battle report says whether the ambush was sprung, and what it took.
+- **Risings are a gamble, not a sure thing.** Rising up from inside a town used the full surprise of a field ambush, so
+  a band only slightly smaller than the garrison won every time for almost no losses. Now:
+  - the surprise is milder, and from the second round the garrison fights on home ground;
+  - townsfolk help whoever they favour (agitating first pays off);
+  - street fighting is more of a gamble;
+  - the plot can be betrayed first (likelier in loyal towns and with big bands, less with seasoned men): then the
+    garrison is ready and you fight without surprise.
+  - The dialog shows both cases and the overall chance to take the town. An even rising in a neutral town wins about
+    6 times in 10; against twice your numbers, about 1 in 15.
+- Estimates never show 100% or 0%: they show "over 95%" or "under 5%".
 - **Division details.** Tap any division: men, wounded, how many wounded return or may die next week, what resting would
   heal, wages, morale, XP to the next tier and, for bands, visibility. Crown divisions show only what scouts can see.
 - **Experience in battle reports.** Every division on both sides shows the XP it gained and any promotion. Losers learn

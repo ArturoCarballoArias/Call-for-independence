@@ -176,6 +176,10 @@ public/icon.svg              app icon
 
 `fight()` runs up to 6 rounds (8 with walls). Each side's power = soldiers × quality (XP) × morale × modifiers
 (terrain and walls help the defender; an ambush gives the attacker a first-round bonus and shocks the defender's morale;
+a **rising** (`EngageOptions.rising`: a hidden band attacking from inside a Crown settlement) is a milder surprise
+(`B.rising*`): the garrison fights on home ground from round 2, townsfolk help the side they favour (sympathy), luck
+has a wider spread, and the plot can leak first (`risingLeakChance()`, the plan's `spotChance`), making it a fight
+without surprise, with `BattleReport.risingBetrayed`. The UI shows simulated odds as "over 95%"/"under 5%", never 100%/0%;
 a per-battle "fortune" roll of ±35% adds realistic upsets). Losses ≈ 5% of the enemy's power per round (square law),
 capped at 35% of a side per round. Morale drains with losses and with being outmatched; a side breaks (rout, then a
 heavy pursuit with captures) or withdraws in order (light pursuit); otherwise the result is a stalemate.

@@ -15,7 +15,7 @@ export interface BattlePlan {
   defenders: Division[];
   provinceId: number;
   opt: EngageOptions;
-  /** Ambushes only: chance the target spots the band and the ambush becomes an open fight. */
+  /** Ambushes: chance the target spots the band and the ambush becomes an open fight. Risings: chance the plot leaks. */
   spotChance?: number;
 }
 
@@ -44,6 +44,14 @@ export function ambushSpotChance(g: GameState, b: Division, t: Division): number
   // A big column throws out more outriders.
   const outriders = clamp(0.8 + t.soldiers / 3000, 0.8, 1.5);
   return clamp((wary ? B.ambushSpotWary : B.ambushSpot) * scouts * size * outriders * xpCare(b) * (1 - 0.12 * (g.upgrades.shadows ?? 0)), 0.02, 0.9);
+}
+
+/** Chance a rising is betrayed before it starts: loyal towns talk, and many men are hard to keep secret. */
+export function risingLeakChance(g: GameState, b: Division): number {
+  const p = g.provinces[b.provinceId];
+  const loyalty = 1.5 - p.sympathy / 100;
+  const size = clamp(0.7 + b.soldiers / 300, 0.7, 1.6);
+  return clamp(B.risingLeak * loyalty * size * xpCare(b) * (1 - 0.12 * (g.upgrades.shadows ?? 0)), 0.03, 0.85);
 }
 
 /** The options for the open battle an ambush turns into when the column spots it. */
@@ -114,7 +122,8 @@ export function battlePlan(g: GameState, b: Division, a: RebelAction): BattlePla
           attackers: [b],
           defenders,
           provinceId: p.id,
-          opt: { siege, ambush: rising, capture: true, title: rising ? `Rising in ${s.name}` : siege ? `Assault on ${s.name}` : `Battle of ${s.name}` },
+          opt: { siege, ambush: rising, rising: inside, capture: true, title: rising ? `Rising in ${s.name}` : siege ? `Assault on ${s.name}` : `Battle of ${s.name}` },
+          spotChance: rising ? risingLeakChance(g, b) : undefined,
         };
       }
       const defenders = crownAt(g, p.id, b.location);

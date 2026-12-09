@@ -59,6 +59,15 @@ export const B = {
   bountyPerWeek: 0.025,
   bountyMax: 1.5,
   trackChance: 0.5,
+  // Risings: a band inside a Crown settlement strikes the garrison by surprise.
+  risingPower: 2.2, // first-round surprise (an ambush in the field has 2.4)
+  risingShock: 1.5, // first volley (field ambush 1.8)
+  risingPanic: 14, // garrison morale lost to the shock (field ambush 22+)
+  risingReply: 0.9, // garrison's answer in round 1 (field ambush 0.5)
+  risingHome: 1.2, // the garrison knows the streets: from round 2, or from the start if the plot leaked
+  risingTown: 0.12, // townsfolk help whoever they favour: ±12% at sympathy 0 or 100
+  risingFortune: 1.0, // street fighting is chaotic: a wider spread of luck than a field battle (0.35)
+  risingLeak: 0.14, // chance the plot is betrayed, before town loyalty, band size and experience
   pursuitFind: 0.7, // searching right after a forced march on a fresh trail
   cordonRegional: 2, // extra hunting columns sent to provinces around a sighting at regional alert
   cordonRoyal: 4, // hunters who miss a band may follow its trail into the next province

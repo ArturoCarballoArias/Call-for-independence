@@ -190,6 +190,8 @@ export interface BattleReport {
   /** Player ambushes only. */
   ambushGoal?: AmbushGoal;
   ambushResult?: { sprung: boolean; coin?: number; burned?: number };
+  /** A rising whose plot leaked: fought without surprise. */
+  risingBetrayed?: boolean;
 }
 
 export interface LogEntry {

@@ -4,6 +4,8 @@ import { B } from '../engine/balance';
 export const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 export const short = (n: number) => (n >= 10000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : `${Math.round(n)}`);
 export const pct = (v: number) => `${Math.round(v * 100)}%`;
+/** An estimated chance from simulations: never promise certainty. */
+export const odds = (v: number) => (v > 0.95 ? 'over 95%' : v < 0.05 ? 'under 5%' : pct(v));
 
 export function ownerLabel(g: GameState, d: Division): string {
   if (d.side === 'rebel') return d.id === g.rebellion.bandId ? `Led by ${g.rebellion.leader}` : d.kind === 'rebelBand' ? 'Rebel band' : 'Rebel garrison';

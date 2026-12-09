@@ -245,6 +245,14 @@ function act(g: GameState, a: RebelAction, b: Division, rng: Rng): ActionResult 
         }
         return { ok: true, message: `${p.name} taken without a fight.` };
       }
+      if (plan.opt.ambush && plan.opt.rising && rng.chance(plan.spotChance ?? 0)) {
+        // Betrayed: the garrison is ready in its own streets.
+        addAlert(g, B.alertSpotted);
+        const rep = engage(g, plan.attackers, plan.defenders, plan.provinceId, { ...openBattle(plan.opt), title: `Betrayed rising in ${p.settlement.name}` });
+        rep.risingBetrayed = true;
+        log(g, `Someone talked: the garrison of ${p.settlement.name} was ready for the rising.`, 'bad');
+        return { ok: true, message: 'The plot was betrayed: the garrison was ready.', battleId: rep.id };
+      }
       const rep = engage(g, plan.attackers, plan.defenders, plan.provinceId, plan.opt);
       return { ok: true, message: rep.title, battleId: rep.id };
     }

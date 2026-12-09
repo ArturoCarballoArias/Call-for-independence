@@ -6,7 +6,7 @@ import { blocked, type RebelAction } from '../../engine/rebellion';
 import type { AmbushGoal, GameState } from '../../engine/types';
 import { activeBand } from '../../engine/util';
 import { useGame } from '../../store/game';
-import { fmt, pct } from '../format';
+import { fmt, odds, pct } from '../format';
 
 /** Odds bar and the two sides, from the rebels' point of view. */
 export function ForecastBox({ f, rebelsAttack, rebelName, crownName }: { f: BattleForecast; rebelsAttack: boolean; rebelName: string; crownName: string }) {
@@ -39,9 +39,9 @@ export function ForecastBox({ f, rebelsAttack, rebelName, crownName }: { f: Batt
         <i className="l" style={{ width: pct(loss) }} />
       </div>
       <div className="row between tiny muted">
-        <span>Win {pct(win)}</span>
+        <span>Win {odds(win)}</span>
         <b style={{ color: 'var(--text)' }}>{verdict}</b>
-        <span>Lose {pct(loss)}</span>
+        <span>Lose {odds(loss)}</span>
       </div>
     </>
   );
@@ -165,7 +165,21 @@ export function Confirm({ game, a }: { game: GameState; a: RebelAction }) {
               )}
             </>
           )}
-          {fc && a.type !== 'ambush' && (
+          {fc && a.type !== 'ambush' && fc.open && (
+            <>
+              <div className="section-title">If the plot holds ({pct(1 - fc.spotChance)})</div>
+              <ForecastBox f={fc.battle} rebelsAttack rebelName={b.name} crownName={fc.plan.defenders.length === 1 ? fc.plan.defenders[0].name : `${fc.plan.defenders.length} units`} />
+              <div className="section-title">If someone talks ({pct(fc.spotChance)}): the garrison is ready</div>
+              <ForecastBox f={fc.open} rebelsAttack rebelName={b.name} crownName={fc.plan.defenders.length === 1 ? fc.plan.defenders[0].name : `${fc.plan.defenders.length} units`} />
+              <div className="loss-line">
+                Overall chance to take {game.provinces[fc.plan.provinceId].settlement.name} <b>{odds((1 - fc.spotChance) * fc.battle.win + fc.spotChance * fc.open.win)}</b>
+              </div>
+              <div className="tiny muted" style={{ marginTop: 6 }}>
+                Surprise wins the first blows, but the garrison knows its streets. Townsfolk help whoever they favour: agitate first, and loyal towns are likelier to betray you.
+              </div>
+            </>
+          )}
+          {fc && a.type !== 'ambush' && !fc.open && (
             <>
               <ForecastBox f={fc.battle} rebelsAttack rebelName={b.name} crownName={fc.plan.defenders.length === 1 ? fc.plan.defenders[0].name : `${fc.plan.defenders.length} units`} />
               {a.type === 'attack' && a.targetId !== undefined && <div className="tiny muted" style={{ marginTop: 6 }}>A full battle to beat them and drive them off. No surprise, no risk of being spotted.</div>}

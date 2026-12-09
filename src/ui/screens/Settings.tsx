@@ -22,7 +22,9 @@ export function Settings() {
           <p>
             Every province has <b>outskirts</b> and a <b>settlement</b>. Bands march into the outskirts. Going in or out of the
             settlement takes an action. You can walk into your own towns, and a hidden band can try to <b>sneak into</b> a Crown
-            town to raid its stores or rise up against the garrison from inside, where its walls do not help it.
+            town to raid its stores or rise up against the garrison from inside, where its walls do not help it. Surprise wins the
+            first blows, but the garrison knows its streets, the townsfolk help whoever they favour, and in a loyal town someone
+            may betray the plot.
           </p>
           <p>
             <b>Recruit</b> where people sympathise with you, <b>agitate</b> to win them over, <b>raid</b> for coin, and

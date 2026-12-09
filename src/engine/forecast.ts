@@ -64,7 +64,7 @@ export function forecastBattle(g: GameState, attackers: Division[], defenders: D
 export interface ActionForecast {
   plan: BattlePlan;
   battle: BattleForecast;
-  /** Ambushes: chance the ambush is spotted. `battle` is then the sprung ambush and `open` the battle if spotted. */
+  /** Ambushes and risings: chance it is spotted or betrayed. `battle` is then the surprise attack and `open` the fight without surprise. */
   spotChance: number;
   open?: BattleForecast;
   /** Ambushes: what the goal is expected to bring if the ambush is sprung. */
@@ -78,8 +78,8 @@ export function forecastAction(g: GameState, a: RebelAction): ActionForecast | n
   const plan = battlePlan(g, b, a);
   if (!plan) return null;
   const f = forecastBattle(g, plan.attackers, plan.defenders, plan.provinceId, plan.opt);
-  if (a.type !== 'ambush') return { plan, battle: f, spotChance: 0 };
-  const open = forecastBattle(g, plan.attackers, plan.defenders, plan.provinceId, openBattle(plan.opt));
+  const open = plan.spotChance !== undefined ? forecastBattle(g, plan.attackers, plan.defenders, plan.provinceId, openBattle(plan.opt)) : undefined;
+  if (a.type !== 'ambush') return { plan, battle: f, spotChance: plan.spotChance ?? 0, open };
   const t = plan.defenders[0];
   const reward = ambushReward(g, b, t, f.defenderMen, f.defenderLoss / Math.max(1, f.defenderMen), a.goal ?? 'kill');
   return { plan, battle: f, spotChance: plan.spotChance ?? 0, open, reward };

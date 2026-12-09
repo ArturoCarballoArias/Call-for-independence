@@ -55,6 +55,11 @@ export function BattleReport({ game, id }: { game: GameState; id: number }) {
           </div>
           <div className={`outcome serif ${mood}`}>{OUTCOME_LABEL[outcome]}</div>
           <div className="small muted" style={{ textAlign: 'center' }}>{r.title}</div>
+          {r.risingBetrayed && (
+            <div className="small" style={{ textAlign: 'center', marginTop: 6 }}>
+              Someone talked: the garrison was waiting for you.
+            </div>
+          )}
           {r.ambushResult && (
             <div className="small" style={{ textAlign: 'center', marginTop: 6 }}>
               {!r.ambushResult.sprung

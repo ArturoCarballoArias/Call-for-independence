@@ -314,3 +314,46 @@ describe('visibility', () => {
     expect(exposureStatus(g, b).label).toBe('Noticed');
   });
 });
+
+describe('risings', () => {
+  /** A band of `men` hidden inside a Crown town held by one garrison of `crown`, with the given sympathy. */
+  function rising(men: number, crown: number, sym: number): GameState {
+    const g = newGame(10, {}, 5);
+    const b = band(g)!;
+    const p = g.provinces[b.provinceId];
+    p.controller = 'crown';
+    p.sympathy = sym;
+    b.location = 'settlement';
+    b.soldiers = men;
+    b.exposure = 0;
+    divisionsAt(g, p.id, 'settlement', 'crown').forEach((d, i) => (d.soldiers = i ? 0 : crown));
+    return g;
+  }
+
+  it('an even rising is favoured but never certain, and a betrayed one is usually lost', () => {
+    const f = forecastAction(rising(76, 76, 40), { type: 'attack' })!;
+    expect(f.battle.win).toBeGreaterThan(0.5);
+    expect(f.battle.win).toBeLessThan(0.9);
+    expect(f.spotChance).toBeGreaterThan(0);
+    expect(f.open!.win).toBeLessThan(0.3);
+  });
+
+  it('twice your numbers is a long shot, a friendly town helps and is less likely to betray you', () => {
+    expect(forecastAction(rising(64, 128, 40), { type: 'attack' })!.battle.win).toBeLessThan(0.25);
+    const loyal = forecastAction(rising(64, 76, 10), { type: 'attack' })!;
+    const friendly = forecastAction(rising(64, 76, 80), { type: 'attack' })!;
+    expect(friendly.battle.win).toBeGreaterThan(loyal.battle.win);
+    expect(friendly.spotChance).toBeLessThan(loyal.spotChance);
+  });
+
+  it('a rising keeps the population ledger, betrayed or not', () => {
+    for (let seed = 0; seed < 20; seed++) {
+      const g = rising(70, 76, 40);
+      g.rngState = seed * 7919;
+      const before = people(g);
+      const r = perform(g, { type: 'attack' });
+      expect(r.ok).toBe(true);
+      expect(people(g)).toBe(before);
+    }
+  });
+});
