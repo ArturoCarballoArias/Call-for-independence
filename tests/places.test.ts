@@ -567,3 +567,19 @@ describe('hunt warnings', () => {
     throw new Error('the hunters never found the band');
   });
 });
+
+describe('ambush estimate', () => {
+  it('the overall estimate weighs the chance of being spotted', () => {
+    const { g, b, c } = standoff(700, 83, 1423);
+    c.wary = 3;
+    const f = forecastAction(g, { type: 'ambush', targetId: c.id, goal: 'plunder' })!;
+    expect(f.spotChance).toBeGreaterThan(0.2);
+    const o = f.overall!;
+    expect(o.win).toBeCloseTo(f.battle.win * (1 - f.spotChance) + f.open!.win * f.spotChance, 6);
+    expect(o.win).toBeLessThan(f.battle.win);
+    expect(o.win).toBeGreaterThanOrEqual(f.open!.win);
+    expect(o.loss).toBeGreaterThan(0.2);
+    expect(o.attackerLoss).toBeGreaterThan(f.battle.attackerLoss);
+    expect(b.soldiers).toBe(83);
+  });
+});

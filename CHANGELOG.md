@@ -80,6 +80,11 @@ are approved._
   The **Scouts** perk gives one level; the new legacy upgrade **Ears Everywhere** (2 levels, 25 and 50 legacy) gives
   the others.
 - The attack dialog says how the Crown found you: a search, your trail, your exposure, a sally or a retake.
+- **Honest ambush and rising estimates.** The dialog led with the odds if the ambush is sprung ("Likely victory"),
+  and the chance of being spotted, which can mean losing half the band, sat lower down in grey. Now it opens with an
+  **Overall** estimate that weighs both cases by their odds, followed by a line in red when being spotted (or betrayed)
+  would likely be a defeat: "If spotted (30%): an open battle against 1,423 men. You would likely be beaten, and lose
+  about 45 of your 83 men." The details of each case follow below.
 - Estimates never show 100% or 0%: they show "over 95%" or "under 5%".
 - **Division details.** Tap any division: men, wounded, how many wounded return or may die next week, what resting would
   heal, wages, morale, XP to the next tier and, for bands, visibility. Crown divisions show only what scouts can see.

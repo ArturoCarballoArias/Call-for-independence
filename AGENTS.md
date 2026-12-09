@@ -70,7 +70,8 @@ src/
     plans.ts                 battlePlan() (who fights whom for an action, shared by perform and forecasts),
                              sneakChance(), pendingForces(), retreatOdds()
     forecast.ts              estimates for the UI: forecastBattle() (simulates fight() on copies with its own RNG,
-                             never changes the game), forecastAction(), forecastRecruit(), forecastStand()
+                             never changes the game), forecastAction() (with `overall`: surprise and spotted/betrayed
+                             cases mixed by their odds, shown first in the dialog), forecastRecruit(), forecastStand()
     intel.ts                 intelLevel() (Scouts perk + Ears Everywhere upgrade, 0–3) and huntThreat(): hunters
                              searching or marching on a band, their find odds and trail odds, for the UI
     outlook.ts               weeklyWounds(), moraleRecovery() (used by recover()), restHeals() (used by the Rest action)

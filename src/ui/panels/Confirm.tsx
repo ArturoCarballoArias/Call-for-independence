@@ -47,6 +47,17 @@ export function ForecastBox({ f, rebelsAttack, rebelName, crownName }: { f: Batt
   );
 }
 
+/** The bad case of a surprise attack, spelled out: red when it is likely to go wrong. */
+function Risk({ open, chance, what, men, crownMen }: { open: BattleForecast; chance: number; what: 'spotted' | 'betrayed'; men: number; crownMen: number }) {
+  const bad = open.loss >= 0.5;
+  return (
+    <div className="small" style={{ marginTop: 8, color: bad ? 'var(--bad)' : undefined }}>
+      If {what} ({pct(chance)}): {what === 'spotted' ? 'an open battle' : 'a fight without surprise'} against {fmt(crownMen)} men.{' '}
+      {bad ? 'You would likely be beaten' : open.win >= 0.5 ? 'You would likely still win' : 'It could go either way'}, and lose about {fmt(open.attackerLoss)} of your {fmt(men)} men.
+    </div>
+  );
+}
+
 const GOALS: { id: AmbushGoal; name: string; desc: string }[] = [
   { id: 'kill', name: 'Kill', desc: 'Most dead' },
   { id: 'plunder', name: 'Plunder', desc: 'Seize their pay' },
@@ -146,13 +157,20 @@ export function Confirm({ game, a }: { game: GameState; a: RebelAction }) {
                   </button>
                 ))}
               </div>
+              {fc.overall && fc.open && (
+                <>
+                  <div className="section-title">Overall</div>
+                  <ForecastBox f={fc.overall} rebelsAttack rebelName={b.name} crownName={fc.plan.defenders[0].name} />
+                  <Risk open={fc.open} chance={fc.spotChance} what="spotted" men={b.soldiers} crownMen={fc.open.defenderMen} />
+                </>
+              )}
               <div className="section-title row between">
                 <span>If sprung ({pct(1 - fc.spotChance)})</span>
               </div>
               <ForecastBox f={fc.battle} rebelsAttack rebelName={b.name} crownName={fc.plan.defenders[0].name} />
               {fc.reward && (fc.reward.coin > 0 || fc.reward.burned > 0) && (
                 <div className="loss-line">
-                  {fc.reward.coin > 0 ? 'Coin seized' : 'Supplies burned (their treasury)'} <b>~{fmt(fc.reward.coin || fc.reward.burned)}</b>
+                  {fc.reward.coin > 0 ? 'Coin seized' : 'Supplies burned (their treasury)'} if sprung <b>~{fmt(fc.reward.coin || fc.reward.burned)}</b>
                 </div>
               )}
               {goal === 'burn' && <div className="tiny muted">Burned out, the column loses heart and turns back home, abandoning its march.</div>}
@@ -167,13 +185,17 @@ export function Confirm({ game, a }: { game: GameState; a: RebelAction }) {
           )}
           {fc && a.type !== 'ambush' && fc.open && (
             <>
+              {fc.overall && (
+                <>
+                  <div className="section-title">Overall</div>
+                  <ForecastBox f={fc.overall} rebelsAttack rebelName={b.name} crownName={fc.plan.defenders.length === 1 ? fc.plan.defenders[0].name : `${fc.plan.defenders.length} units`} />
+                  <Risk open={fc.open} chance={fc.spotChance} what="betrayed" men={b.soldiers} crownMen={fc.open.defenderMen} />
+                </>
+              )}
               <div className="section-title">If the plot holds ({pct(1 - fc.spotChance)})</div>
               <ForecastBox f={fc.battle} rebelsAttack rebelName={b.name} crownName={fc.plan.defenders.length === 1 ? fc.plan.defenders[0].name : `${fc.plan.defenders.length} units`} />
               <div className="section-title">If someone talks ({pct(fc.spotChance)}): the garrison is ready</div>
               <ForecastBox f={fc.open} rebelsAttack rebelName={b.name} crownName={fc.plan.defenders.length === 1 ? fc.plan.defenders[0].name : `${fc.plan.defenders.length} units`} />
-              <div className="loss-line">
-                Overall chance to take {game.provinces[fc.plan.provinceId].settlement.name} <b>{odds((1 - fc.spotChance) * fc.battle.win + fc.spotChance * fc.open.win)}</b>
-              </div>
               <div className="tiny muted" style={{ marginTop: 6 }}>
                 Surprise wins the first blows, but the garrison knows its streets. Townsfolk help whoever they favour: agitate first, and loyal towns are likelier to betray you.
               </div>

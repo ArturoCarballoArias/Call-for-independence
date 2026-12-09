@@ -67,8 +67,23 @@ export interface ActionForecast {
   /** Ambushes and risings: chance it is spotted or betrayed. `battle` is then the surprise attack and `open` the fight without surprise. */
   spotChance: number;
   open?: BattleForecast;
+  /** Ambushes and risings: both cases together, weighted by `spotChance`. This is the honest summary of the action. */
+  overall?: BattleForecast;
   /** Ambushes: what the goal is expected to bring if the ambush is sprung. */
   reward?: { coin: number; burned: number };
+}
+
+/** Two possible battles as one estimate: `b` happens with chance `p`, `a` otherwise. */
+export function mixForecasts(a: BattleForecast, b: BattleForecast, p: number): BattleForecast {
+  const mix = (x: number, y: number) => x * (1 - p) + y * p;
+  return {
+    ...a,
+    win: mix(a.win, b.win),
+    draw: mix(a.draw, b.draw),
+    loss: mix(a.loss, b.loss),
+    attackerLoss: Math.round(mix(a.attackerLoss, b.attackerLoss)),
+    defenderLoss: Math.round(mix(a.defenderLoss, b.defenderLoss)),
+  };
 }
 
 /** What the active band would face if it took this action now (null if no battle would be fought). */
@@ -79,10 +94,12 @@ export function forecastAction(g: GameState, a: RebelAction): ActionForecast | n
   if (!plan) return null;
   const f = forecastBattle(g, plan.attackers, plan.defenders, plan.provinceId, plan.opt);
   const open = plan.spotChance !== undefined ? forecastBattle(g, plan.attackers, plan.defenders, plan.provinceId, openBattle(plan.opt)) : undefined;
-  if (a.type !== 'ambush') return { plan, battle: f, spotChance: plan.spotChance ?? 0, open };
+  const spot = plan.spotChance ?? 0;
+  const overall = open ? mixForecasts(f, open, spot) : undefined;
+  if (a.type !== 'ambush') return { plan, battle: f, spotChance: spot, open, overall };
   const t = plan.defenders[0];
   const reward = ambushReward(g, b, t, f.defenderMen, f.defenderLoss / Math.max(1, f.defenderMen), a.goal ?? 'kill');
-  return { plan, battle: f, spotChance: plan.spotChance ?? 0, open, reward };
+  return { plan, battle: f, spotChance: spot, open, overall, reward };
 }
 
 export interface RecruitForecast {
