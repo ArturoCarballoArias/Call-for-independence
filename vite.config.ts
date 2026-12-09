@@ -21,5 +21,7 @@ export default defineConfig({
       },
     }),
   ],
+  // Run on older phones too (iOS Safari 14+, Android Chrome 87+).
+  build: { target: ['es2020', 'safari14', 'chrome87', 'firefox78', 'edge88'] },
   test: { environment: 'node' },
 });

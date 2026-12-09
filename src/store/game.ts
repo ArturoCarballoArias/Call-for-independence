@@ -5,6 +5,9 @@ import { buyUpgrade, newMeta, settleRun } from '../engine/meta';
 import { perform, type RebelAction } from '../engine/rebellion';
 import type { GameState, Meta } from '../engine/types';
 
+/** structuredClone where available (Safari 15.4+), JSON copy otherwise. Game state is plain JSON data. */
+const clone = <T,>(x: T): T => (typeof structuredClone === 'function' ? structuredClone(x) : JSON.parse(JSON.stringify(x)));
+
 const SAVE_KEY = 'cfi.save.v1';
 const META_KEY = 'cfi.meta.v1';
 
@@ -62,7 +65,7 @@ const savedGame = migrate(load<unknown>(SAVE_KEY));
 export const useGame = create<Store>((set, get) => {
   const finishIfOver = (g: GameState) => {
     if (g.status === 'playing') return false;
-    const meta = structuredClone(get().meta);
+    const meta = clone(get().meta);
     const pts = settleRun(meta, g);
     save(META_KEY, meta);
     save(SAVE_KEY, null);
@@ -96,7 +99,7 @@ export const useGame = create<Store>((set, get) => {
     act: (a) => {
       const cur = get().game;
       if (!cur) return;
-      const g = structuredClone(cur);
+      const g = clone(cur);
       const res = perform(g, a);
       if (!res.ok) {
         set({ toast: res.message });
@@ -110,7 +113,7 @@ export const useGame = create<Store>((set, get) => {
     pickPerk: (id) => {
       const cur = get().game;
       if (!cur) return;
-      const g = structuredClone(cur);
+      const g = clone(cur);
       if (choosePerk(g, id)) {
         save(SAVE_KEY, g);
         set({ game: g });
@@ -120,7 +123,7 @@ export const useGame = create<Store>((set, get) => {
     nextWeek: () => {
       const cur = get().game;
       if (!cur) return;
-      const g = structuredClone(cur);
+      const g = clone(cur);
       const firstNew = g.nextBattleId;
       endTurn(g);
       const fresh = g.battles.filter((b) => b.id >= firstNew).map((b) => b.id);
@@ -138,7 +141,7 @@ export const useGame = create<Store>((set, get) => {
       }),
 
     buy: (id) => {
-      const meta = structuredClone(get().meta);
+      const meta = clone(get().meta);
       if (buyUpgrade(meta, id)) {
         save(META_KEY, meta);
         set({ meta });

@@ -10,6 +10,41 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // If the game fails to start, explain why instead of leaving a blank screen.
+      (function () {
+        var shown = false;
+        function show(msg) {
+          if (shown) return;
+          var root = document.getElementById('root');
+          if (root && root.childElementCount) return;
+          shown = true;
+          var d = document.createElement('div');
+          d.id = 'boot-error';
+          d.style.cssText = 'position:fixed;inset:0;padding:32px 24px;background:#1d2025;color:#e8e4da;font:15px/1.5 -apple-system,sans-serif;overflow:auto';
+          d.innerHTML = '<h2 style="margin:0 0 12px">The game could not start</h2>' +
+            '<p style="color:#9a9890">Please send this to the developer:</p>' +
+            '<pre style="white-space:pre-wrap;background:#262a30;padding:12px;border-radius:10px;font-size:12px"></pre>' +
+            '<button style="margin-top:16px;padding:12px 18px;border-radius:10px;border:0;background:#d4a24c;color:#1d1a14;font-weight:600">Clear saved data and reload</button>';
+          d.querySelector('pre').textContent = msg + '\n\n' + navigator.userAgent;
+          d.querySelector('button').onclick = function () {
+            try { localStorage.clear(); } catch (e) {}
+            if (navigator.serviceWorker) navigator.serviceWorker.getRegistrations().then(function (rs) { rs.forEach(function (r) { r.unregister(); }); });
+            location.reload();
+          };
+          document.body.appendChild(d);
+        }
+        window.__bootError = show;
+        window.addEventListener('error', function (e) {
+          var t = e.target;
+          if (t && t.tagName === 'SCRIPT') show('Could not load ' + t.src);
+          else if (e.message) show(e.message + (e.filename ? '\n' + e.filename + ':' + e.lineno : ''));
+        }, true);
+        window.addEventListener('unhandledrejection', function (e) { show(String(e.reason && (e.reason.stack || e.reason))); });
+        setTimeout(function () { show('The game did not start within 10 seconds. This browser may be too old.'); }, 10000);
+      })();
+    </script>
+    <script nomodule>window.__bootError && window.__bootError('This browser is too old to run the game. Please update it.');</script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -2,6 +2,13 @@
 
 Each commit on `main` is a version, numbered 1.0.x. Newest first.
 
+## 1.0.4: Fix for a white screen on some phones
+
+- The build now targets older browsers too (iOS Safari 14+, Android Chrome 87+). Before, it required recent ones.
+- Falls back to a plain copy of the game state where `structuredClone` is missing (Safari before 15.4).
+- If the game fails to start, a screen now explains why (with the browser version) and offers to clear saved data,
+  instead of a blank page. A crash during play shows a similar screen with options to reload or discard the game.
+
 ## 1.0.3: Version numbering
 
 - Versions renumbered to 1.0.x, one per commit.
