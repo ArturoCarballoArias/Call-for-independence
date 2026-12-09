@@ -1,6 +1,6 @@
 import { B } from './balance';
 import { blendXp } from './experience';
-import { ambushReward, applyAmbushReward, battlePlan, openBattle, pendingForces, retreatOdds, sneakChance } from './plans';
+import { ambushReward, applyAmbushReward, battlePlan, clampRearguard, openBattle, pendingForces, retreatOdds, sneakChance } from './plans';
 import { rebelRecruitable, recruitRebels, RECRUIT_ROLL, transferSoldiers } from './recruitment';
 import type { AmbushGoal, Division, GameState } from './types';
 import { activeBand, addAlert, addExposure, clamp, divisionsAt, divisionsIn, fmt, hasPerk, isAdjacent, isExposed, log, neighborsOf, rebelBands, rngOf, the, The } from './util';
@@ -265,6 +265,9 @@ function act(g: GameState, a: RebelAction, b: Division, rng: Rng): ActionResult 
         : engage(g, [b], [t], t.provinceId, plan.opt);
       rep.ambushGoal = goal;
       rep.ambushResult = { sprung: !spotted };
+      // Word spreads: the column, and everyone hunting this band, is on guard for a while.
+      for (const d of g.divisions) if (d.id === t.id || (d.task.type === 'hunt' && d.task.bandId === b.id)) d.wary = B.waryWeeks;
+      if (spotted) addAlert(g, B.alertSpotted);
       if (spotted) return { ok: true, message: 'They spotted you: it became an open battle.', battleId: rep.id };
       const d = rep.defender;
       const reward = ambushReward(g, b, t, d.start, (d.start - d.end) / Math.max(1, d.start), goal);
@@ -304,6 +307,7 @@ function act(g: GameState, a: RebelAction, b: Division, rng: Rng): ActionResult 
       b.location = 'settlement';
       if (caught) {
         b.exposure = 100;
+        addAlert(g, B.alertSpotted);
         const msg = `The watch of ${s.name} spotted ${the(b.name)} slipping through the gates!`;
         log(g, msg, 'bad');
         return { ok: true, message: msg };
@@ -378,7 +382,7 @@ export function resolveAttack(g: GameState, id: number, choice: AttackChoice): A
   for (const d of f.attackers) d.location = pa.location;
   const res = (r: ActionResult) => (checkLevelUp(g), r);
 
-  const stand = (title: string): ActionResult => {
+  const stand = (title: string, caught = false): ActionResult => {
     const defenders = [b, ...f.garrisons].filter((d) => d.soldiers > 0);
     if (!defenders.length) {
       retreat(g, [b], p.id);
@@ -386,7 +390,8 @@ export function resolveAttack(g: GameState, id: number, choice: AttackChoice): A
       log(g, msg, 'bad');
       return { ok: true, message: msg };
     }
-    const rep = engage(g, f.attackers, defenders, p.id, { siege: pa.siege, title });
+    // Caught strung out on the march, the band cannot use walls and takes the first blow.
+    const rep = engage(g, f.attackers, defenders, p.id, caught ? { ambush: true, title } : { siege: pa.siege, title });
     return { ok: true, message: rep.title, battleId: rep.id };
   };
 
@@ -394,12 +399,12 @@ export function resolveAttack(g: GameState, id: number, choice: AttackChoice): A
 
   if (rng.chance(odds)) {
     log(g, `${The(b.name)} tried to slip away from ${p.name}, but the enemy closed in.`, 'bad');
-    const r = stand(`Caught retreating at ${p.name}`);
+    const r = stand(`Caught retreating at ${p.name}`, true);
     return res({ ...r, message: `The retreat failed: ${the(b.name)} was caught and had to fight.` });
   }
 
   // The rearguard stays behind to hold the enemy while the band gets away.
-  const n = clamp(Math.floor(choice.rearguard), 0, b.soldiers);
+  const n = clampRearguard(b, choice.rearguard);
   let rg: Division | null = null;
   if (n > 0) {
     rg = { id: g.nextDivisionId++, name: `${b.name} Rearguard`, side: 'rebel', command: 'rebel', kind: 'rebelBand', stateId: null, homeProvinceId: p.id, provinceId: p.id, location: pa.location, soldiers: 0, wounded: 0, xp: b.xp, morale: b.morale, targetStrength: n, task: { type: 'home' }, stance: 'none', loud: false, exposure: 100 };
@@ -409,6 +414,8 @@ export function resolveAttack(g: GameState, id: number, choice: AttackChoice): A
   }
   retreat(g, [b], p.id);
   b.stance = 'none';
+  // The enemy sees which way you went: their hunters will follow.
+  g.intel.sightings[b.id] = { provinceId: b.provinceId, age: 0 };
   const to = g.provinces[b.provinceId];
   const screen = [...(rg ? [rg] : []), ...f.garrisons];
   let battleId: number | undefined;

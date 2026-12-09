@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { forecastStand } from '../../engine/forecast';
-import { pendingForces, retreatOdds } from '../../engine/plans';
+import { clampRearguard, minRearguard, pendingForces, retreatOdds } from '../../engine/plans';
 import type { GameState, PendingAttack } from '../../engine/types';
 import { useGame } from '../../store/game';
 import { fmt, pct } from '../format';
@@ -30,7 +30,8 @@ export function IncomingAttack({ game, pa }: { game: GameState; pa: PendingAttac
   }
   const p = game.provinces[pa.provinceId];
   const b = f.band;
-  const n = Math.min(rear, b.soldiers);
+  const n = clampRearguard(b, rear);
+  const minRear = minRearguard(b);
   const fail = retreatOdds(game, pa, n);
   const crownName = f.attackers.length === 1 ? f.attackers[0].name : `${f.attackers[0].name} and ${f.attackers.length - 1} more`;
   const place = pa.location === 'settlement' ? `inside ${p.settlement.name}` : `in the outskirts of ${p.name}`;
@@ -56,11 +57,11 @@ export function IncomingAttack({ game, pa }: { game: GameState; pa: PendingAttac
           <div className="section-title">If you retreat</div>
           <div className="small muted">
             Leave men behind to hold them off while the rest slip away to a neighbouring province.
-            {f.garrisons.length ? ' Your garrison fights in the rearguard too.' : ''} Survivors of the rearguard catch up later.
+            {f.garrisons.length ? ' Your garrison fights in the rearguard too.' : ''} Survivors of the rearguard catch up later. At least {fmt(minRear)} must stay; seasoned men and Escape Routes make it likelier to work.
           </div>
           <div className="row" style={{ marginTop: 8 }}>
             <span className="small muted">Rearguard</span>
-            <input type="range" min={0} max={Math.max(0, b.soldiers)} value={n} onChange={(e) => setRear(+e.target.value)} className="grow" />
+            <input type="range" min={minRear} max={Math.max(0, b.soldiers)} value={n} onChange={(e) => setRear(+e.target.value)} className="grow" />
             <b style={{ minWidth: 40, textAlign: 'right' }}>{fmt(n)}</b>
           </div>
           <div className="loss-line">

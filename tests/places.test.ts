@@ -3,7 +3,7 @@ import { moveAndFight } from '../src/engine/ai';
 import { fight } from '../src/engine/battle';
 import { forecastAction, forecastRecruit, forecastStand } from '../src/engine/forecast';
 import { endTurn, migrate, newGame, SAVE_VERSION } from '../src/engine/game';
-import { ambushSpotChance, retreatOdds, sneakChance } from '../src/engine/plans';
+import { ambushReach, ambushSpotChance, minRearguard, retreatOdds, sneakChance } from '../src/engine/plans';
 import { exposureStatus } from '../src/ui/format';
 import { blocked, perform, resolveAttack } from '../src/engine/rebellion';
 import { seededRng } from '../src/engine/rng';
@@ -162,6 +162,21 @@ describe('Crown attacks', () => {
     expect(retreatOdds(g, pa, 150)).toBeLessThan(retreatOdds(g, pa, 0));
   });
 
+  it('a retreat needs a minimum rearguard, and veterans and Escape Routes slip away more often', () => {
+    const { g, b } = standoff(12, 300, 600);
+    b.exposure = 100;
+    moveAndFight(g);
+    const pa = g.pendingAttacks[0];
+    expect(retreatOdds(g, pa, 0)).toBe(retreatOdds(g, pa, minRearguard(b)));
+    b.xp = 0;
+    const green = retreatOdds(g, pa, 60);
+    b.xp = 1000;
+    const veteran = retreatOdds(g, pa, 60);
+    expect(veteran).toBeLessThan(green);
+    g.upgrades.escape = 2;
+    expect(retreatOdds(g, pa, 60)).toBeLessThan(veteran);
+  });
+
   it('fighting or retreating keeps the population ledger, and a retreat moves the band', () => {
     let moved = 0;
     for (let seed = 1; seed <= 30; seed++) {
@@ -266,6 +281,26 @@ describe('ambush goals', () => {
     const small = ambushSpotChance(g, b, c);
     b.soldiers = 500;
     expect(ambushSpotChance(g, b, c)).toBeGreaterThan(small);
+  });
+
+  it('veterans and Ambush Doctrine make ambushes harder to spot and hit more of the column', () => {
+    const { g, b, c } = standoff(601, 120, 400);
+    b.xp = 0;
+    const greenSpot = ambushSpotChance(g, b, c);
+    const greenReach = ambushReach(g, b);
+    b.xp = 1000;
+    expect(ambushSpotChance(g, b, c)).toBeLessThan(greenSpot);
+    expect(ambushReach(g, b)).toBeGreaterThan(greenReach);
+    const vetReach = ambushReach(g, b);
+    g.upgrades.ambush = 2;
+    expect(ambushReach(g, b)).toBeGreaterThan(vetReach);
+  });
+
+  it('a column that was ambushed stays wary', () => {
+    const { g, b, c } = standoff(602, 120, 400);
+    const calm = ambushSpotChance(g, b, c);
+    c.wary = 3;
+    expect(ambushSpotChance(g, b, c)).toBeGreaterThan(calm);
   });
 });
 

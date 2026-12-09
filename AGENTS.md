@@ -98,8 +98,10 @@ tests/
   perks.test.ts              level-ups, each perk with logic, band split/command/merge, per-band hunting, save migration
   places.test.ts             outskirts/settlement, sneaking, exposure, recruit range, forecasts, Crown attacks and
                              retreats (with the population ledger), XP in reports, save migration to v3
-  balance.test.ts            runs the bot for 30 runs with no upgrades and 30 fully upgraded; asserts no first-run wins
-  bot.ts                     headless "cautious rebel" player used by the balance tests
+  balance.test.ts            runs each bot style for 30 runs with no upgrades and 30 fully upgraded; asserts no first-run
+                             wins, a first-run median of 8–45 weeks, and maxed runs living much longer
+  bot.ts                     headless players for the balance tests: "cautious" (flees and lies low) and "raider"
+                             (ambushes and raids)
 public/icon.svg              app icon
 ```
 
@@ -134,16 +136,24 @@ public/icon.svg              app icon
   2-round hit-and-run (`BattleOptions.hitAndRun`: the column answers weakly, only up to 4× the band's men fight back,
   the band slips away, outcome `ambush_success`). Rewards come from `ambushReward()`/`applyAmbushReward()` in `plans.ts`
   (plunder moves coin from the column's payer treasury to the rebels; burn destroys treasury coin and sends the column
-  home). If spotted (`ambushSpotChance`: band size, column size, wary hunters) it is an open battle (`openBattle()`).
+  home). If spotted (`ambushSpotChance`: band size, column size, wary hunters or a column ambushed in the last
+  `B.waryWeeks` (`Division.wary`), Shadows, the band's experience) it is an open battle (`openBattle()`). How much of the
+  column can be hit (`ambushReach`) and the reward grow with the band's experience and the Ambush Doctrine upgrade.
+  `skillOf(d)` (0 green to 1 elite) and `xpCare(d)` in `plans.ts` are how experience enters these odds.
   `attack` with a `targetId` is the open "Battle" choice. Lie in wait still triggers a full-length ambush.
 - **Crown intel** is kept for each band: `g.intel.sightings[bandId] = { provinceId, age }`. Exposed or loud bands are
   sighted; otherwise detection is a roll based on alert, sympathy, terrain, size, stance and exposure. A sighting
   expires after 4 weeks. The UI's "Noticed" label counts a sighting only if it is in the band's current province.
+  **Escalation** keeps first runs hard: the Crown's alert has a floor that rises each week (`B.alertFloorPerWeek`, up to
+  `B.alertFloorMax`, slowed by Quiet Work); a `bounty(g)` grows with the week and raises detection and search odds;
+  hunters that miss a band may pick up its trail to the next province (`B.trackChance`) and ride after it at once
+  (searching with `B.pursuitFind`); at regional/royal alert extra hunters cordon the provinces around a sighting.
 - **Pending attacks** (`g.pendingAttacks`): the Crown never fights a band directly. When hunters find a band, an exposed
   band shares a place with a stronger Crown force (`B.attackRatio`), a garrison sallies against an exposed band in its
   outskirts (`B.sallyRatio`), or a retake reaches a settlement with a band inside, the attack is queued. `blocked()`
   returns "Answer the attack first." and `endTurn()` does nothing until each is answered with `resolveAttack()`.
-  Retreat odds are in `retreatOdds()`. Lie in wait is still resolved automatically; a retake against a garrison
+  Retreat odds are in `retreatOdds()` (rearguard share, terrain, sympathy, experience, Escape Routes); a rearguard is
+  at least `minRearguard()` (10%), and a band that slipped away leaves a fresh sighting next door. Lie in wait is still resolved automatically; a retake against a garrison
   without a band is still fought at once.
 - **Population ledger:** people move between province population and soldiers. They leave the world only through
   `g.dead` (battle deaths, wounds, raids, executed prisoners). `tests/engine.test.ts` checks that
@@ -202,10 +212,13 @@ After changing balance, run `npx vitest run tests/balance.test.ts --silent=false
 
 | | wins / 30 | median weeks survived | avg legacy |
 |---|---|---|---|
-| First run (no upgrades) | 0 | ~51 | ~100 |
-| All upgrades maxed | 0 | ~160 | ~355 |
+| First run, cautious bot | 0 | ~43 | ~33 |
+| First run, raider bot | 0 | ~11 | ~20 |
+| All upgrades maxed, cautious | 0 | ~176 | ~413 |
+| All upgrades maxed, raider | 0 | ~35 | ~827 |
 
-The bot is cautious and weak, so treat these as relative numbers, not as how a human will do. All upgrades cost about
+The bots are simple, so treat these as relative numbers, not as how a human will do. Legacy rewards deeds (battles won
+×8, provinces taken ×30) more than weeks survived (×0.5), so hiding for a long time earns little. All upgrades cost about
 3,200 legacy in total.
 
 ## Status

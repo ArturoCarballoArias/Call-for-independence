@@ -44,7 +44,10 @@ export function Settings() {
             another province and <b>lie low</b>.
           </p>
           <p>
-            Every action raises the Crown's <b>alert</b>. Governors will hunt you, then the King's elite. Tap any division to see
+            Every action raises the Crown's <b>alert</b>, and the longer the rebellion lasts the higher the bounty on you: alert
+            never falls below what the weeks have built up, informers talk more, and hunters follow your trail and close the
+            roads around you. Governors will hunt you, then the King's elite. Seasoned men ambush better and are harder to
+            spot, and slip away more often when they retreat. Tap any division to see
             its wounded, wages, experience and morale. Take the capital to win.
           </p>
           <p>When your leader is captured the rebellion ends, and its legacy buys lasting upgrades for the next.</p>

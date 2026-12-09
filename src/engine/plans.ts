@@ -21,16 +21,29 @@ export interface BattlePlan {
 
 const crownAt = (g: GameState, pid: number, place: Division['location']) => divisionsAt(g, pid, place, 'crown').filter((d) => d.soldiers > 0);
 
+/** 0 for a Green band, 1 for an Elite one: how much experience helps in ambushes and retreats. */
+export function skillOf(d: Division): number {
+  return clamp((qualityOf(d.xp) - 0.7) / 0.75, 0, 1);
+}
+
+/** Experienced men are quieter, steadier and quicker: this scales spotting and retreat failure (1.15 Green → 0.55 Elite). */
+const xpCare = (d: Division) => 1.15 - 0.6 * skillOf(d);
+
+/** How deep into a column a strike reaches: defenders who can fight back, as a multiple of the band's men. */
+export function ambushReach(g: GameState, b: Division): number {
+  return B.ambushReach + B.ambushReachDoctrine * (g.upgrades.ambush ?? 0) + B.ambushReachXp * skillOf(b);
+}
+
 /** Chance a marching column notices an ambush before it is sprung. */
 export function ambushSpotChance(g: GameState, b: Division, t: Division): number {
-  // A hunting army that knows where you are is hard to surprise.
-  const wary = t.task.type === 'hunt' && g.intel.sightings[b.id]?.provinceId === b.provinceId;
+  // A hunting army that knows where you are is hard to surprise, and so is a column that was ambushed lately.
+  const wary = (t.task.type === 'hunt' && g.intel.sightings[b.id]?.provinceId === b.provinceId) || (t.wary ?? 0) > 0;
   const scouts = hasPerk(g, 'scouts') ? 0.6 : 1;
   // Many men are hard to keep quiet in the undergrowth.
   const size = clamp(0.7 + b.soldiers / 600, 0.7, 1.6);
   // A big column throws out more outriders.
   const outriders = clamp(0.8 + t.soldiers / 3000, 0.8, 1.5);
-  return clamp((wary ? 0.45 : 0.15) * scouts * size * outriders * (1 - 0.12 * (g.upgrades.shadows ?? 0)), 0.02, 0.9);
+  return clamp((wary ? B.ambushSpotWary : B.ambushSpot) * scouts * size * outriders * xpCare(b) * (1 - 0.12 * (g.upgrades.shadows ?? 0)), 0.02, 0.9);
 }
 
 /** The options for the open battle an ambush turns into when the column spots it. */
@@ -50,7 +63,8 @@ function treasuryOf(g: GameState, d: Division): { get: () => number; add: (n: nu
  * a quarter or more gives the full effect. Shared by the action and its forecast.
  */
 export function ambushReward(g: GameState, b: Division, t: Division, start: number, hitShare: number, goal: AmbushGoal): { coin: number; burned: number } {
-  const s = clamp(hitShare * 4, 0.3, 1);
+  // Veterans know where the paymaster rides; Ambush Doctrine teaches the rest.
+  const s = clamp(hitShare * 4, 0.3, 1) * (1 + 0.25 * (g.upgrades.ambush ?? 0)) * (0.8 + 0.4 * skillOf(b));
   const chest = Math.max(0, treasuryOf(g, t).get());
   if (goal === 'plunder') {
     const carry = (b.soldiers * 5 + 25) * (hasPerk(g, 'foragers') ? 1.4 : 1);
@@ -114,7 +128,7 @@ export function battlePlan(g: GameState, b: Division, a: RebelAction): BattlePla
         attackers: [b],
         defenders: [t],
         provinceId: t.provinceId,
-        opt: { ambush: true, hitAndRun: true, maxRounds: B.ambushRounds, killShare: goal === 'kill' ? B.ambushKillShare : undefined, title: `Ambush at ${g.provinces[t.provinceId].name}` },
+        opt: { ambush: true, hitAndRun: true, maxRounds: B.ambushRounds, reach: ambushReach(g, b), killShare: goal === 'kill' ? B.ambushKillShare : undefined, title: `Ambush at ${g.provinces[t.provinceId].name}` },
         spotChance: ambushSpotChance(g, b, t),
       };
     }
@@ -152,12 +166,23 @@ export function retreatOdds(g: GameState, pa: PendingAttack, rearguard: number):
   if (!f) return 0;
   const p = g.provinces[pa.provinceId];
   const b = f.band;
-  const n = clamp(Math.floor(rearguard), 0, b.soldiers);
+  const n = clampRearguard(b, rearguard);
   const enemy = Math.max(1, powerOf(f.attackers));
   let screen = (n * qualityOf(b.xp) * (0.45 + b.morale / 180) + powerOf(f.garrisons)) * rebelPowerBonus(g);
   if (pa.siege) screen *= 1 + 0.4 * p.settlement.walls;
   const cover = Math.min(1, (screen / enemy) * 4);
   // A big column is slow to get away; friendly villagers hide stragglers.
   const size = clamp(0.7 + (b.soldiers - n) / 600, 0.7, 1.5);
-  return clamp((0.7 - 0.5 * cover) * COVER[p.terrain] * size * (1 - p.sympathy / 250), 0.03, 0.85);
+  // Veterans fall back in order; Escape Routes are paths scouted in advance.
+  const drill = xpCare(b) * (1 - 0.15 * (g.upgrades.escape ?? 0));
+  return clamp((B.retreatBase - B.retreatCover * cover) * COVER[p.terrain] * size * (1 - p.sympathy / 250) * drill, 0.03, 0.9);
+}
+
+/** The smallest rearguard that can cover a retreat (B.minRearguard of the band). */
+export function minRearguard(b: Division): number {
+  return Math.min(b.soldiers, Math.ceil(b.soldiers * B.minRearguard));
+}
+
+export function clampRearguard(b: Division, n: number): number {
+  return clamp(Math.floor(n), minRearguard(b), b.soldiers);
 }

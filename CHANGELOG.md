@@ -48,7 +48,22 @@ are approved._
 - Save format version 3. Older saves are converted automatically.
 - While under review, pushes to this branch also deploy to GitHub Pages (this replaces the live site until `main`
   is pushed again). The extra trigger in `.github/workflows/pages.yml` must be removed before merging.
-- Balance (bot, first run): still no wins; median survival rose from ~31 to ~51 weeks, because bands can now retreat.
+- **Harder first runs (the rebirth matters).** Without upgrades, a run is meant to end within a few dozen weeks:
+  - The Crown escalates over time: its alert never falls below a floor that rises each week, and a growing bounty makes
+    informers and searches more effective. Hunters that miss you may pick up your trail into the next province and
+    ride after you at once; at higher alert, extra hunters block the provinces around your last sighting.
+  - Ambushes are weaker out of the box: a sprung ambush hits a smaller part of the column, is spotted more often, and a
+    column you ambushed stays wary for 3 weeks. Being spotted, or caught sneaking in, raises alert.
+  - Retreats need a rearguard of at least 10% of the band, fail more often, and the Crown keeps a report of where you
+    went.
+  - Experience matters: seasoned bands are harder to spot in ambush, reach deeper into a column, carry off more, and
+    retreat more safely. Green bands do worse than before.
+  - Upgrades carry more weight: **Ambush Doctrine** also lets strikes reach deeper and raises plunder and burning;
+    **Shadows** also makes ambushes harder to spot and talk of you fade faster; **Quiet Work** also slows the alert floor
+    and makes exposure fade faster; **Escape Routes** also makes retreats fail less often.
+  - Legacy rewards deeds more than survival: weeks survived ×0.5, battles won ×8, provinces taken ×30.
+  - Balance bots (30 runs each, first run / all upgrades): cautious median 43 / 176 weeks, raider 11 / 35 weeks; no
+    wins. Maxed raiders earn about 40× the legacy of a first run.
 
 ## 1.0.4: Fix for a white screen on some phones
 

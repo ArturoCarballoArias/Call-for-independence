@@ -3,11 +3,16 @@ import { crownRecruit, transferSoldiers } from './recruitment';
 import { powerOf } from './experience';
 import { moraleRecovery, weeklyWounds } from './outlook';
 import type { Division, GameState, Place, Terrain } from './types';
-import { clamp, distance, divisionsAt, divisionsIn, hasPerk, isExposed, log, path, rebelBands, rngOf, the, The } from './util';
+import { clamp, distance, divisionsAt, divisionsIn, hasPerk, isAdjacent, isExposed, log, neighborsOf, path, rebelBands, rngOf, the, The } from './util';
 import { endRun, engage } from './war';
 import { payer } from './economy';
 
 const HIDE_TERRAIN: Record<Terrain, number> = { plains: 1, forest: 0.75, hills: 0.85, marsh: 0.75 };
+
+/** The price on the leader's head: detection and searches get easier the longer a run lasts. */
+export function bounty(g: GameState): number {
+  return 1 + Math.min(B.bountyMax, g.turn * B.bountyPerWeek);
+}
 
 const isField = (d: Division) => d.side === 'crown' && (d.kind === 'stateDivision' || d.kind === 'royalElite');
 const strength = (ds: Division[]) => ds.reduce((a, d) => a + d.soldiers, 0);
@@ -37,7 +42,8 @@ export function updateIntel(g: GameState): void {
       leaderFactor *
       (p.controller === 'rebel' ? 1.3 : 1) *
       // Talk travels: the more attention a band has drawn, the likelier an informer.
-      (0.5 + (b.exposure ?? 0) / 60);
+      (0.5 + (b.exposure ?? 0) / 60) *
+      bounty(g);
     const known = g.intel.sightings[b.id];
     if (rng.chance(chance)) g.intel.sightings[b.id] = { provinceId: b.provinceId, age: 0 };
     else if (known) {
@@ -45,6 +51,17 @@ export function updateIntel(g: GameState): void {
       if (known.age > 4) delete g.intel.sightings[b.id];
     }
   }
+}
+
+/** Chance Crown searchers in a band's province find it this week. */
+function findChance(g: GameState, b: Division, wanted: boolean): number {
+  if (isExposed(b)) return 1;
+  const p = g.provinces[b.provinceId];
+  let find = (0.45 + g.kingdom.alert / 250) * Math.sqrt(bounty(g)) * HIDE_TERRAIN[p.terrain] * (1 - 0.1 * (g.upgrades.shadows ?? 0)) * (1 - p.sympathy / 200);
+  if (!wanted) find *= 0.6;
+  if (b.stance === 'hidden') find *= 0.45;
+  if (b.loud) find = Math.min(0.95, find + 0.35);
+  return find;
 }
 
 /** Divisions a commander may send out. Governors keep one division at their seat when they can. */
@@ -94,9 +111,20 @@ export function assignTasks(g: GameState): void {
       const seen = g.intel.sightings[b.id];
       if (!seen) continue;
       const hunters = g.divisions.filter((d) => d.task.type === 'hunt' && d.task.bandId === b.id);
-      for (const h of hunters) if (h.task.type === 'hunt' && h.task.targetProvinceId !== seen.provinceId) h.task = { type: 'hunt', bandId: b.id, targetProvinceId: seen.provinceId, searchTurns: 0 };
+      // Columns already closing off a neighbouring province hold their place in the cordon.
+      for (const h of hunters) if (h.task.type === 'hunt' && h.task.targetProvinceId !== seen.provinceId && !isAdjacent(h.task.targetProvinceId, seen.provinceId)) h.task = { type: 'hunt', bandId: b.id, targetProvinceId: seen.provinceId, searchTurns: 0 };
+      const centre = hunters.filter((d) => d.task.type === 'hunt' && d.task.targetProvinceId === seen.provinceId);
       const estimate = b.soldiers * rng.range(0.8, 1.25);
-      dispatch(g, seen.provinceId, Math.max(150, estimate * 1.7), hunters, 'hunt', b.id);
+      dispatch(g, seen.provinceId, Math.max(150, estimate * 1.7), centre, 'hunt', b.id);
+      // A cordon: once the alarm is regional, columns also close off the provinces around the sighting.
+      const ring = g.kingdom.alert >= B.huntRoyal ? B.cordonRoyal : g.kingdom.alert >= B.huntRegional ? B.cordonRegional : 0;
+      if (ring > 0) {
+        const around = rng.shuffle(neighborsOf(seen.provinceId).filter((n) => g.provinces[n].controller === 'crown')).slice(0, ring);
+        for (const n of around) {
+          const there = g.divisions.filter((d) => d.task.type === 'hunt' && d.task.bandId === b.id && d.task.targetProvinceId === n);
+          dispatch(g, n, Math.max(150, estimate * 1.2), there, 'hunt', b.id);
+        }
+      }
     }
   }
   // Give up stale hunts, send battered units home.
@@ -194,12 +222,7 @@ export function moveAndFight(g: GameState): void {
     const bandsHere = rebels.filter((d) => d.kind === 'rebelBand' && !underAttack.has(d.id)).sort((a, b) => Number(wanted.has(b.id)) - Number(wanted.has(a.id)));
     let found: Division | null = null;
     for (const b of bandsHere) {
-      let find = (0.45 + g.kingdom.alert / 250) * HIDE_TERRAIN[p.terrain] * (1 - 0.1 * (g.upgrades.shadows ?? 0)) * (1 - p.sympathy / 200);
-      if (!wanted.has(b.id)) find *= 0.6;
-      if (b.stance === 'hidden') find *= 0.45;
-      if (b.loud) find = Math.min(0.95, find + 0.35);
-      if (isExposed(b)) find = 1;
-      if (rng.chance(find)) {
+      if (rng.chance(findChance(g, b, wanted.has(b.id)))) {
         found = b;
         break;
       }
@@ -207,6 +230,29 @@ export function moveAndFight(g: GameState): void {
     if (!found) {
       for (const d of crown) if (d.task.type === 'hunt') d.task.searchTurns++;
       if (bandsHere.length) log(g, `${crown[0].name} searched ${p.name} but found no trace of the rebels.`, 'info');
+      // A band that just slipped away leaves tracks: the hunters may follow it into the next province.
+      for (const id of wanted) {
+        const b = g.divisions.find((d) => d.id === id);
+        if (!b || b.provinceId === pid || distance(b.provinceId, pid) !== 1) continue;
+        const q = g.provinces[b.provinceId];
+        const track = B.trackChance * HIDE_TERRAIN[q.terrain] * (1 - q.sympathy / 150) * (1 - 0.1 * (g.upgrades.shadows ?? 0)) * (b.stance === 'hidden' ? 0.6 : 1);
+        if (rng.chance(track)) {
+          g.intel.sightings[b.id] = { provinceId: b.provinceId, age: 0 };
+          log(g, `${crown[0].name} picked up the rebels' trail toward ${q.name}.`, 'bad');
+          // Riders on a fresh trail push on at once: a band always on the run is caught in the end.
+          const pursuers = crown.filter((d) => !busy.has(d.id) && d.task.type === 'hunt');
+          if (!pursuers.length || b.location !== 'outskirts' || underAttack.has(b.id)) continue;
+          for (const d of pursuers) {
+            d.provinceId = b.provinceId;
+            d.location = 'outskirts';
+            d.task = { type: 'hunt', bandId: b.id, targetProvinceId: b.provinceId, searchTurns: 0 };
+          }
+          if (rng.chance(findChance(g, b, true) * B.pursuitFind)) {
+            b.exposure = 100;
+            if (b.soldiers > 0) queue(b, pursuers, 'outskirts', false, false);
+          }
+        }
+      }
       continue;
     }
     found.exposure = 100;

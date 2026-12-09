@@ -81,6 +81,8 @@ export interface Division {
   stance?: Stance;
   /** Rebel bands only: did this band do something loud this week (raid, attack, battle)? */
   loud?: boolean;
+  /** Crown units only: weeks left on guard after being ambushed (spots ambushes more often). */
+  wary?: number;
   /** Rebel bands only: 0..100, how much attention the band has drawn where it is. Exposed at B.exposeThreshold. */
   exposure?: number;
 }

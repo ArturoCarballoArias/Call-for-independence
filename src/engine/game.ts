@@ -94,6 +94,8 @@ export function endTurn(g: GameState): void {
     recoverProsperity(g);
     cleanup(g);
     if (!rebelBands(g).some((d) => d.loud)) addAlert(g, -B.alertDecay);
+    // The longer the rebellion lasts, the more seriously the Crown takes it.
+    g.kingdom.alert = Math.max(g.kingdom.alert, Math.min(B.alertFloorMax, g.turn * B.alertFloorPerWeek * (1 - 0.08 * (g.upgrades.quiet ?? 0))));
   }
   const r = g.rebellion;
   r.stats.turnsSurvived = g.turn;
@@ -115,10 +117,12 @@ export function endTurn(g: GameState): void {
   g.turn++;
   r.actionsLeft = r.actionsPerTurn;
   r.freeMoveUsed = false;
+  for (const d of g.divisions) if (d.wary) d.wary--;
   for (const d of rebelBands(g)) {
     // Talk dies down, faster for a band lying low among friends. A band under attack stays in plain sight.
     if (!g.pendingAttacks.some((a) => a.bandId === d.id)) {
-      const decay = (d.stance === 'hidden' ? B.exposeDecayLow : B.exposeDecay) * (1 + g.provinces[d.provinceId].sympathy / 100);
+      const craft = 1 + 0.15 * (g.upgrades.quiet ?? 0) + 0.1 * (g.upgrades.shadows ?? 0);
+      const decay = (d.stance === 'hidden' ? B.exposeDecayLow : B.exposeDecay) * (1 + g.provinces[d.provinceId].sympathy / 100) * craft;
       d.exposure = Math.max(0, Math.round((d.exposure ?? 0) - decay));
     }
     d.stance = 'none';

@@ -16,6 +16,8 @@ export interface BattleOptions {
   maxRounds?: number;
   /** Ambush strike: if neither side breaks, the attacker slips away after maxRounds with no pursuit. */
   hitAndRun?: boolean;
+  /** Hit-and-run only: how many defenders can fight back, as a multiple of the attacker's men (default 4). */
+  reach?: number;
   /** Share of the defender's casualties who die rather than fall wounded (default 0.4). */
   killShare?: number;
   attackerName: string;
@@ -123,7 +125,7 @@ export function fight(attackers: Division[], defenders: Division[], o: BattleOpt
     // Walls and ground help the defender; an ambushed force cannot use either at first.
     const ground = o.ambush && r <= 2 ? 1 : terrain * walls;
     // In a hit-and-run strike only the stretch of the column the band falls on can fight back.
-    const engaged = hitRunStrike ? Math.min(d, a * 4) : d;
+    const engaged = hitRunStrike ? Math.min(d, a * (o.reach ?? 4)) : d;
     const pd = engaged * D.quality * moraleF(D.morale) * (o.defenderBonus ?? 1) * ground * (o.ambush && r === 1 ? 0.5 : 1) * (hitRunStrike ? (r === 1 ? 0.5 : 0.6) : 1) * fortuneD * rng.noise(0.18);
 
     // Losses per round are capped so a battle never ends in a single instant.

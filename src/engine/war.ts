@@ -24,6 +24,7 @@ export interface EngageOptions {
   maxRounds?: number;
   /** Ambush strike that ends after maxRounds with the attackers slipping away (see BattleOptions). */
   hitAndRun?: boolean;
+  reach?: number;
   killShare?: number;
   title?: string;
 }
@@ -43,6 +44,7 @@ export function battleOptions(g: GameState, attackers: Division[], defenders: Di
     defenderBonus: attackerSide === 'rebel' ? 1 : rebelBonus * stubborn,
     maxRounds: opt.maxRounds,
     hitAndRun: opt.hitAndRun,
+    reach: opt.reach,
     killShare: opt.killShare,
     attackerName: sideName(attackers),
     defenderName: sideName(defenders),
