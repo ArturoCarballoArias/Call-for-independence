@@ -34,6 +34,8 @@ are approved._
   too (a little more than before), including units left with only wounded.
 - Map: a red ring marks an exposed band, a small square a band inside a settlement.
 - Save format version 3. Older saves are converted automatically.
+- While under review, pushes to this branch also deploy to GitHub Pages (this replaces the live site until `main`
+  is pushed again). The extra trigger in `.github/workflows/pages.yml` must be removed before merging.
 - Balance (bot, first run): still no wins; median survival rose from ~31 to ~51 weeks, because bands can now retreat.
 
 ## 1.0.4: Fix for a white screen on some phones

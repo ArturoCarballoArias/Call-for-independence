@@ -2,7 +2,8 @@ name: Deploy to GitHub Pages
 
 on:
   push:
-    branches: [main]
+    # The preview branch deploys too while 1.0.5 is being reviewed. Remove it before merging to main.
+    branches: [main, claude/game-markdown-mechanics-uwwo8u]
   workflow_dispatch:
 
 permissions:
