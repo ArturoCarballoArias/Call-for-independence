@@ -120,7 +120,8 @@ export function fight(attackers: Division[], defenders: Division[], o: BattleOpt
   const fortuneA = rng.noise(o.fortune ?? 0.35);
   const fortuneD = rng.noise(o.fortune ?? 0.35);
   // A hit-and-run strike from cover: the column can barely answer, and the ambushers never face its full mass.
-  const hitRunStrike = !!o.hitAndRun && o.ambush;
+  // In a town's streets there is no column strung out on a road: the whole garrison can answer.
+  const hitRunStrike = !!o.hitAndRun && o.ambush && !o.homeGround;
 
   for (let r = 1; r <= maxRounds; r++) {
     const a = strength(A);
@@ -189,22 +190,24 @@ export function fight(attackers: Division[], defenders: Division[], o: BattleOpt
   const hitRun = !!o.hitAndRun && A.state === 'fighting' && D.state === 'fighting' && strength(A) > 0;
 
   // Pursuit.
-  const pursue = (loser: Side, winner: Side, routed: boolean, winnerName: string, loserName: string) => {
+  const pursue = (loser: Side, winner: Side, routed: boolean, winnerName: string, loserName: string, takePrisoners = true) => {
     const winnerPower = strength(winner) * winner.quality;
     const loserPower = Math.max(1, strength(loser) * loser.quality);
     const ratio = Math.min(3, winnerPower / loserPower);
     const frac = routed ? 0.08 + 0.07 * ratio : 0.02 + 0.02 * ratio;
     const before = strength(loser);
-    const n = applyLosses(loser, before * frac * rng.noise(0.3), rng, 0.35, routed ? 0.45 : 0.15);
+    const n = applyLosses(loser, before * frac * rng.noise(0.3), rng, 0.35, takePrisoners ? (routed ? 0.45 : 0.15) : 0);
     // A beaten side abandons many of its wounded on the field.
     let abandoned = 0;
     for (const d of loser.divs) {
-      const left = Math.round(d.wounded * (routed ? 0.5 : 0.2));
+      // Hit-and-run raiders leave at once: the wounded are carried off by their own side.
+      const left = takePrisoners ? Math.round(d.wounded * (routed ? 0.5 : 0.2)) : 0;
       d.wounded -= left;
       abandoned += left;
     }
-    loser.captured += Math.round(abandoned * 0.6);
-    loser.killed += abandoned - Math.round(abandoned * 0.6);
+    const taken = takePrisoners ? Math.round(abandoned * 0.6) : 0;
+    loser.captured += taken;
+    loser.killed += abandoned - taken;
     loser.wounded -= abandoned;
     rounds.push(
       routed
@@ -215,7 +218,7 @@ export function fight(attackers: Division[], defenders: Division[], o: BattleOpt
   if (o.hitAndRun && A.state !== 'routed' && (D.state === 'routed' || D.state === 'withdrew')) {
     // Ambushers melt away: they never stay to run down a broken column.
     // Only stragglers are cut down: a light pursuit, whether the column broke or fell back.
-    pursue(D, A, false, o.attackerName, o.defenderName);
+    pursue(D, A, false, o.attackerName, o.defenderName, false);
     rounds[rounds.length - 1] += ` ${o.attackerName} vanish before they can rally.`;
   } else if (A.state === 'routed') pursue(A, D, true, o.defenderName, o.attackerName);
   else if (A.state === 'withdrew') pursue(A, D, false, o.defenderName, o.attackerName);

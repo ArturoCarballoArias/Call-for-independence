@@ -28,6 +28,10 @@ export interface EngageOptions {
   killShare?: number;
   /** Rebels rising inside a Crown settlement: a milder surprise, the garrison knows the streets, the townsfolk take sides. */
   rising?: boolean;
+  /** A raid: the raiders grab what they can and go; beaten defenders stay where they are. */
+  raid?: boolean;
+  /** Defenders fight on ground they know (their own streets) even without a rising. */
+  homeGround?: boolean;
   /** Storming a stronghold: these walls instead of the settlement's. */
   walls?: number;
   title?: string;
@@ -56,6 +60,8 @@ export function battleOptions(g: GameState, attackers: Division[], defenders: Di
     reach: opt.reach,
     killShare: opt.killShare,
     ...rising,
+    ...(opt.homeGround ? { homeGround: B.risingHome } : {}),
+    ...(opt.raid ? { fortune: B.risingFortune } : {}),
     attackerName: sideName(attackers),
     defenderName: sideName(defenders),
   };
@@ -177,7 +183,9 @@ export function engage(g: GameState, attackers: Division[], defenders: Division[
       d.fortified ??= 0;
       log(g, `${The(d.name)} fell back into the ${strongholdOf(p).name} of ${p.settlement.name} and barred the doors.`, d.side === 'crown' ? 'good' : 'bad');
     }
-    retreat(g, loserDivs.filter((d) => !holdOut.includes(d)), provinceId);
+    // Raided defenders are beaten back, not driven off: they stay to guard what is left.
+    const stay = opt.raid && loserDivs === defenders ? defenders : [];
+    retreat(g, loserDivs.filter((d) => !holdOut.includes(d) && !stay.includes(d)), provinceId);
   }
 
   // Province changes hands?

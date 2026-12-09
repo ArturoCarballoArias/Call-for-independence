@@ -450,3 +450,40 @@ describe('holding out', () => {
     throw new Error('no sprung burn ambush in 30 tries');
   });
 });
+
+describe('raids on a settlement', () => {
+  function raid(inside: boolean, men: number, crown: number): GameState {
+    const g = newGame(10, {}, 5);
+    const b = band(g)!;
+    const p = g.provinces[b.provinceId];
+    p.controller = 'crown';
+    p.sympathy = 40;
+    b.location = inside ? 'settlement' : 'outskirts';
+    b.soldiers = men;
+    b.exposure = 0;
+    divisionsAt(g, p.id, 'settlement', 'crown').forEach((d, i) => (d.soldiers = i ? 0 : crown));
+    divisionsAt(g, p.id, 'outskirts', 'crown').forEach((d) => (d.soldiers = 0));
+    return g;
+  }
+
+  it('from outside the watch holds the gates; from inside it is a fair gamble', () => {
+    const out = forecastAction(raid(false, 59, 76), { type: 'raidSettlement' })!.battle;
+    const inn = forecastAction(raid(true, 59, 76), { type: 'raidSettlement' })!.battle;
+    expect(out.win).toBeLessThan(0.3);
+    expect(inn.win).toBeGreaterThan(out.win);
+    expect(inn.win).toBeLessThan(0.8);
+  });
+
+  it('beaten defenders stay in their town, and no one is run down', () => {
+    for (let seed = 0; seed < 20; seed++) {
+      const g = raid(false, 200, 40);
+      g.rngState = seed * 977;
+      const gar = divisionsAt(g, band(g)!.provinceId, 'settlement', 'crown').find((d) => d.soldiers > 0)!;
+      const before = people(g);
+      perform(g, { type: 'raidSettlement' });
+      expect(people(g)).toBe(before);
+      expect(gar.provinceId).toBe(band(g)!.provinceId);
+      expect(g.battles.at(-1)!.defender.captured).toBe(0);
+    }
+  });
+});

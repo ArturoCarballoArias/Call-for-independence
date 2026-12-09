@@ -151,6 +151,10 @@ public/icon.svg              app icon
   back to the town). It comes out when no enemy is left inside. A sprung ambush never pursues: a broken column only
   loses stragglers. An ambush on a unit inside a town uses the rising surprise. Burning a home unit's stores sets
   `Division.unsupplied` (weeks without refilling) instead of sending it away.
+- **Raids** (`EngageOptions.raid`) are hit-and-run: no pursuit or prisoners, and beaten defenders stay put. A settlement
+  raid from the outskirts has no surprise (walls if any, `homeGround`); from inside it uses the rising surprise. Inside a
+  town (`homeGround`) a hit-and-run strike does not get the roadside-ambush limits (`reach`, weak reply). Raids use the
+  wider `B.risingFortune` luck spread.
 - **Crown intel** is kept for each band: `g.intel.sightings[bandId] = { provinceId, age }`. Exposed or loud bands are
   sighted; otherwise detection is a roll based on alert, sympathy, terrain, size, stance and exposure. A sighting
   expires after 4 weeks. The UI's "Noticed" label counts a sighting only if it is in the band's current province.
@@ -228,8 +232,8 @@ After changing balance, run `npx vitest run tests/balance.test.ts --silent=false
 |---|---|---|---|
 | First run, cautious bot | 0 | ~43 | ~33 |
 | First run, raider bot | 0 | ~11 | ~20 |
-| All upgrades maxed, cautious | 0 | ~194 | ~465 |
-| All upgrades maxed, raider | 0 | ~27 | ~640 |
+| All upgrades maxed, cautious | 0 | ~237 | ~525 |
+| All upgrades maxed, raider | 0 | ~52 | ~720 |
 
 The bots are simple, so treat these as relative numbers, not as how a human will do. Legacy rewards deeds (battles won
 ×8, provinces taken ×30) more than weeks survived (×0.5), so hiding for a long time earns little. All upgrades cost about

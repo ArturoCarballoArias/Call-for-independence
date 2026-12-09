@@ -60,6 +60,13 @@ are approved._
 - **Ambushes:** a sprung ambush never runs down the enemy: a broken column only loses its stragglers, and no one is
   taken prisoner. Striking a unit inside a town uses the surprise of a rising, not of a roadside ambush. Burning the
   stores of a unit at home no longer sends it away: it stays, but can't refill its ranks for 3 weeks.
+- **Raids on a settlement** used the full surprise of a roadside ambush, even from outside the walls, and a beaten
+  garrison fled the town. Now:
+  - from the outskirts the watch sees you coming: the defenders hold the walls and gates and fight on their own
+    streets, with no surprise (59 raiders against 76 militia now succeed about 1 time in 7);
+  - from inside (after sneaking in) it is a surprise strike like a rising, and a fair gamble (about 1 in 2);
+  - either way the raiders grab what they can and go: beaten defenders stay in their town, and no one is chased down or
+    taken prisoner. A raid from inside that routs the garrison still sends it into its stronghold.
 - Estimates never show 100% or 0%: they show "over 95%" or "under 5%".
 - **Division details.** Tap any division: men, wounded, how many wounded return or may die next week, what resting would
   heal, wages, morale, XP to the next tier and, for bands, visibility. Crown divisions show only what scouts can see.
@@ -84,8 +91,8 @@ are approved._
     **Shadows** also makes ambushes harder to spot and talk of you fade faster; **Quiet Work** also slows the alert floor
     and makes exposure fade faster; **Escape Routes** also makes retreats fail less often.
   - Legacy rewards deeds more than survival: weeks survived ×0.5, battles won ×8, provinces taken ×30.
-  - Balance bots (30 runs each, first run / all upgrades): cautious median 43 / 194 weeks, raider 11 / 27 weeks; no
-    wins. Maxed raiders earn about 30× the legacy of a first run.
+  - Balance bots (30 runs each, first run / all upgrades): cautious median 43 / 237 weeks, raider 11 / 52 weeks; no
+    wins. Maxed raiders earn about 35× the legacy of a first run.
 
 ## 1.0.4: Fix for a white screen on some phones
 

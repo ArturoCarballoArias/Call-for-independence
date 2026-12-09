@@ -104,11 +104,21 @@ export function battlePlan(g: GameState, b: Division, a: RebelAction): BattlePla
   switch (a.type) {
     case 'raidCountryside': {
       const defenders = crownAt(g, p.id, 'outskirts');
-      return defenders.length ? { attackers: [b], defenders, provinceId: p.id, opt: { ambush: true, maxRounds: 3, title: `Raid on the farms of ${p.name}` } } : null;
+      return defenders.length ? { attackers: [b], defenders, provinceId: p.id, opt: { ambush: true, hitAndRun: true, raid: true, maxRounds: 3, title: `Raid on the farms of ${p.name}` } } : null;
     }
     case 'raidSettlement': {
       const defenders = crownAt(g, p.id, 'settlement');
-      return defenders.length ? { attackers: [b], defenders, provinceId: p.id, opt: { ambush: true, maxRounds: 3, title: `Raid on ${s.name}` } } : null;
+      if (!defenders.length) return null;
+      // From inside, the raiders strike by surprise like a rising. From outside, the watch sees them coming and holds the walls.
+      const inside = b.location === 'settlement';
+      return {
+        attackers: [b],
+        defenders,
+        provinceId: p.id,
+        opt: inside
+          ? { ambush: true, rising: true, hitAndRun: true, raid: true, maxRounds: 3, title: `Raid on ${s.name}` }
+          : { siege: s.walls > 0, homeGround: true, hitAndRun: true, raid: true, maxRounds: 3, title: `Raid on ${s.name}` },
+      };
     }
     case 'attack': {
       if (a.targetId !== undefined) {
