@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { provinceIncome } from '../../engine/economy';
-import { blocked, type RebelAction } from '../../engine/rebellion';
+import { blocked, isFreeMove, MAX_BANDS, type RebelAction } from '../../engine/rebellion';
 import { rebelRecruitable, rebelRecruitCost } from '../../engine/recruitment';
 import type { GameState } from '../../engine/types';
-import { band, divisionsIn, isAdjacent } from '../../engine/util';
+import { activeBand, divisionsIn, hasPerk, isAdjacent, rebelBands, the } from '../../engine/util';
 import { useGame } from '../../store/game';
 import { fmt, pct, short } from '../format';
 import { DivisionRow } from '../panels/DivisionRow';
@@ -16,13 +16,18 @@ export function ProvinceSheet({ game, id }: { game: GameState; id: number }) {
   const [detach, setDetach] = useState(0);
   const p = game.provinces[id];
   const st = game.states[p.stateId];
-  const b = band(game)!;
+  const b = activeBand(game)!;
+  const myBandsHere = rebelBands(game).filter((d) => d.provinceId === id && d.id !== b.id);
+  const scouts = hasPerk(game, 'scouts');
+  const spotted = !!game.intel.sightings[b.id];
+  const canSplit = hasPerk(game, 'hiddenNetwork') && rebelBands(game).length < MAX_BANDS;
+  const canGarrison = p.controller === 'rebel';
   const here = b.provinceId === id;
   const adjacent = isAdjacent(b.provinceId, id);
   const divs = divisionsIn(game, id).sort((a, c) => (a.side === c.side ? c.soldiers - a.soldiers : a.side === 'rebel' ? -1 : 1));
   const income = provinceIncome(p);
   const marching = divisionsIn(game, id, 'crown').filter((d) => d.command !== 'garrison' && d.task.type !== 'home' && d.soldiers > 0);
-  const garrisonHere = divs.find((d) => d.kind === 'rebelGarrison');
+  const garrisonHere = divs.find((d) => d.kind === 'rebelGarrison' || (d.kind === 'rebelBand' && d.id !== b.id && d.id !== game.rebellion.bandId));
 
   const A = ({ a, title, sub, wide, hot }: { a: RebelAction; title: string; sub: string; wide?: boolean; hot?: boolean }) => {
     const why = blocked(game, a);
@@ -76,9 +81,22 @@ export function ProvinceSheet({ game, id }: { game: GameState; id: number }) {
           {KIND[p.settlement.kind]} {fmt(p.settlement.pop)} · outskirts {fmt(p.ruralPop)} · {fmt(income.rural + income.urban)} coin/week
         </div>
 
+        {myBandsHere.length > 0 && (
+          <div className="band-chips">
+            {myBandsHere.map((d) => (
+              <button key={d.id} className="btn" style={{ minHeight: 40 }} onClick={() => act({ type: 'command', bandId: d.id })}>
+                Command {d.name} ({fmt(d.soldiers)})
+              </button>
+            ))}
+          </div>
+        )}
+
         {here && (
           <>
-            <div className="section-title">Your band is here</div>
+            <div className="section-title row between">
+              <span>{b.name} is here</span>
+              {scouts && <span className={spotted ? 'spotted' : 'unseen'}>{spotted ? 'Spotted by the Crown' : 'Unseen'}</span>}
+            </div>
             <div className="actions">
               <A a={{ type: 'recruit' }} title="Recruit" sub={recruits > 0 ? `~${recruits} willing · ${rebelRecruitCost(game).toFixed(1)}c each` : 'No one willing'} />
               <A a={{ type: 'agitate' }} title="Agitate" sub="Raise sympathy" />
@@ -92,27 +110,30 @@ export function ProvinceSheet({ game, id }: { game: GameState; id: number }) {
               <A a={{ type: 'lieInWait' }} title="Lie in wait" sub="Ambush who comes" />
               <A a={{ type: 'rest' }} title="Rest" sub="Heal, restore morale" wide />
             </div>
-            {p.controller === 'rebel' && b.soldiers > 1 && (
+            {(canGarrison || canSplit) && b.soldiers > 1 && (
               <>
-                <div className="section-title">Garrison (free)</div>
+                <div className="section-title">Split off men (free)</div>
                 <div className="row">
-                  <input
-                    type="range"
-                    min={0}
-                    max={Math.max(0, b.soldiers - 1)}
-                    value={Math.min(detach, b.soldiers - 1)}
-                    onChange={(e) => setDetach(+e.target.value)}
-                    className="grow"
-                  />
-                  <button className="btn" style={{ minHeight: 40 }} disabled={detach < 1} onClick={() => (act({ type: 'detach', count: detach }), setDetach(0))}>
-                    Leave {detach}
-                  </button>
+                  <input type="range" min={0} max={Math.max(0, b.soldiers - 1)} value={Math.min(detach, b.soldiers - 1)} onChange={(e) => setDetach(+e.target.value)} className="grow" />
+                  <b style={{ minWidth: 40, textAlign: 'right' }}>{detach}</b>
+                </div>
+                <div className="actions" style={{ marginTop: 8 }}>
+                  {canGarrison && (
+                    <button className="btn" disabled={!!blocked(game, { type: 'detach', count: detach })} onClick={() => (act({ type: 'detach', count: detach }), setDetach(0))}>
+                      Leave as garrison
+                    </button>
+                  )}
+                  {canSplit && (
+                    <button className="btn" disabled={!!blocked(game, { type: 'split', count: detach })} onClick={() => (act({ type: 'split', count: detach }), setDetach(0))}>
+                      Form new band
+                    </button>
+                  )}
                 </div>
               </>
             )}
             {garrisonHere && (
               <button className="btn block" style={{ marginTop: 8 }} onClick={() => act({ type: 'absorb', divisionId: garrisonHere.id })}>
-                Absorb {garrisonHere.name} into the band
+                Absorb {garrisonHere.name} into {the(b.name)}
               </button>
             )}
           </>
@@ -122,7 +143,7 @@ export function ProvinceSheet({ game, id }: { game: GameState; id: number }) {
           <>
             <div className="section-title">Neighbouring province</div>
             <div className="actions">
-              <A a={{ type: 'move', to: id }} title="March here" sub="Move the band" wide={!marching.length} />
+              <A a={{ type: 'move', to: id }} title="March here" sub={isFreeMove(game, { type: 'move', to: id }) ? 'Free: Forced March' : `Move ${the(b.name)}`} wide={!marching.length} />
               {marching.map((d) => (
                 <A key={d.id} a={{ type: 'ambush', targetId: d.id }} title={`Ambush ${d.name}`} sub={`${fmt(d.soldiers)} men`} hot />
               ))}

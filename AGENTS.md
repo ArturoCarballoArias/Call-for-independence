@@ -1,0 +1,198 @@
+# Agent guide: Call for Independence
+
+How this repo works, where things are, and what state they're in. Read this before changing code.
+Keep it current: if a change makes any of this wrong, update this file in the same commit.
+
+## What the game is
+
+A mobile-first, turn-based strategy game (1 turn = 1 week). The player leads a rebellion against the Crown of
+**Valdren**, a fictional kingdom. The player starts in any province except the capital with a small band, grows
+it, and tries to take the capital. Losing (leader captured) ends the run and earns **legacy** points that buy
+permanent upgrades for the next run. The first run is meant to be very hard.
+
+## Stack and commands
+
+- TypeScript (strict), React 19, Vite 8, Zustand 5, `d3-delaunay` (map geometry), `vite-plugin-pwa` (installable app), Vitest.
+- No backend. Saves are in `localStorage`.
+
+```bash
+npm install
+npm run dev        # dev server (--host, so a phone on the same network can open it)
+npm test           # all tests (engine, perks, balance bot), about 1 s
+npm run balance    # only the balance simulation; prints stats with --silent=false
+npx tsc -p .       # type-check (npm run build also does this)
+npm run build      # production build into dist/ (gitignored)
+npm run preview    # serve dist/
+```
+
+Before committing, run `npx tsc -p .`, `npm test` and `npm run build`; all three must pass.
+
+## Architecture: the one rule
+
+`src/engine/` is **pure TypeScript with no React, DOM or storage**. All game rules live there. The UI only:
+
+1. reads `GameState`,
+2. calls engine functions through the store (`perform`, `endTurn`, `choosePerk`, `newGame`),
+3. asks the engine whether an action is allowed (`blocked()`), never re-implementing rules.
+
+The store clones the state (`structuredClone`) before every engine call, then saves and replaces it. Engine
+functions **mutate** the `GameState` they are given.
+
+All randomness goes through the seeded RNG (`rngOf(g)`), whose state is stored in `g.rngState`. Never use
+`Math.random()` in the engine. The same state and the same actions give the same results, and tests rely on that.
+
+## Directory map
+
+```
+src/
+  main.tsx, App.tsx          React entry; App switches screens on store.screen
+  engine/
+    types.ts                 ALL game data types (GameState, Province, Division, Rebellion, BattleReport, Meta…)
+    balance.ts               ALL tuning numbers (taxes, wages, recruit rates, alert thresholds, detection…)
+    rng.ts                   mulberry32 RNG whose state is stored on an object
+    util.ts                  helpers: path/distance on the map, band()/activeBand()/rebelBands(), hasPerk(),
+                             log(), addAlert(), takePop(), the()/The() for names starting with "The"
+    world/geometry.ts        fixed-seed Voronoi map: 40 province polygons, centres, neighbours (cached)
+    world/generate.ts        createWorld(): states, governors, settlements, populations, all starting divisions
+    world/names.ts           name pools (kingdom, governors, provinces, settlements, units, rebel leaders)
+    game.ts                  newGame(), endTurn() (the week loop), previewGame(), migrate() for old saves
+    rebellion.ts             player actions: RebelAction union, blocked(), perform()
+    ai.ts                    Crown turn: updateIntel → assignTasks → moveAndFight → replenish → scoutReports;
+                             also recover() (healing and morale, called by endTurn)
+    war.ts                   engage(): runs a battle in the world and applies every consequence
+                             (casualties, prisoners, renown, alert, sympathy, leader capture, retreat, captures)
+    battle.ts                fight(): the round-by-round battle simulation (works on Division objects only)
+    economy.ts               income, upkeep, unpaid troops desert, prosperity recovery
+    recruitment.ts           rebel and crown recruiting, transferSoldiers(), renownLevel()
+    experience.ts            XP tiers, quality multipliers, XP dilution (blendXp/addSoldiers)
+    perks.ts                 in-run perks: PERKS list, checkLevelUp(), choosePerk()
+    meta.ts                  permanent legacy UPGRADES, legacy points earned, buyUpgrade(), settleRun()
+  store/game.ts              Zustand store: screens, tabs, selection, report queue, save/load, migration
+  ui/
+    format.ts                number formatting, labels (owner, task, alert)
+    map/KingdomMap.tsx       SVG map with pan, pinch and wheel zoom; markers for armies and rebel bands
+    map/ProvinceSheet.tsx    bottom sheet: province info and every contextual action button
+    panels/                  TopBar, DivisionsList, DivisionRow, TurnLog, BattleReport (modal), Perks (modals)
+    screens/                 MainMenu, NewRun (pick start province), Game, GameOver, Legacy, Settings
+  styles/app.css             the only stylesheet; CSS variables at the top (dark, muted, one gold accent)
+tests/
+  engine.test.ts             world determinism and connectivity, crown solvency, XP, battle outcome spread,
+                             soldier conservation in battle, population ledger
+  perks.test.ts              level-ups, each perk with logic, band split/command/merge, per-band hunting, save migration
+  balance.test.ts            runs the bot for 30 runs with no upgrades and 30 fully upgraded; asserts no first-run wins
+  bot.ts                     headless "cautious rebel" player used by the balance tests
+public/icon.svg              app icon
+```
+
+## Core model (see `types.ts`)
+
+- **Kingdom → states → provinces.** 7 states (state 0 is the *Crownlands* around the capital), 40 provinces.
+  A province has `ruralPop`/`ruralProsperity` (the outskirts), one `settlement` (village/town/city/capital,
+  with `pop`, `prosperity`, `walls` 0–3), `sympathy` 0–100 (for the rebels; loyalty = 100 − sympathy),
+  `controller` (`crown` | `rebel`), and recruiting fatigue for each side.
+- **Map geometry is not in the save.** `getGeometry()` rebuilds it from a fixed seed. Province `id` = index in
+  both `g.provinces` and `getGeometry().provinces`. Neighbours come from geometry (`neighborsOf`).
+- **Division** = every military unit, crown or rebel. Exact `soldiers` and `wounded`, `xp` 0–1000, `morale` 0–100,
+  `targetStrength` (what its commander refills it to), `homeProvinceId`, `provinceId`, and a `task`
+  (`home` | `hunt` (with a `bandId`) | `retake` | `return`).
+  `command` decides who pays: `king` → crown treasury, `state`/`garrison` → state treasury, `rebel` → rebel coin.
+  Kinds: `royalGuard`, `royalElite`, `stateDivision`, `garrison`, `militia`, `rebelBand` (mobile), `rebelGarrison` (static).
+- **Rebel bands.** `rebellion.bandId` is the leader's band, which is never deleted even at 0 men, because the leader
+  lives on. `rebellion.activeBandId` is the band receiving orders. Extra bands exist only with the Hidden
+  Network perk (`MAX_BANDS = 3`). Each band has its own `stance` (`none`/`hidden`/`ambush`) and `loud` flag,
+  both reset at the end of the week.
+- **Crown intel** is kept for each band: `g.intel.sightings[bandId] = { provinceId, age }`. Loud actions reveal a band;
+  otherwise detection is a roll based on alert, sympathy, terrain, size and stance. A sighting expires after 4 weeks.
+- **Population ledger:** people move between province population and soldiers. They leave the world only through
+  `g.dead` (battle deaths, wounds, raids, executed prisoners). `tests/engine.test.ts` checks that
+  population + soldiers + wounded + dead stays constant. Any new code that removes people must add them to `g.dead`.
+
+## The week loop (`endTurn` in `game.ts`)
+
+1. Player phase (before `endTurn`): `perform()` one action per `actionsLeft`. Free actions: `detach`, `absorb`,
+   `command`, `split`, and one `move` per week with the Forced March perk. Battles started by the player resolve right away.
+2. `crownTurn`: update intel → assign tasks (retake rebel provinces; hunt each sighted band once alert ≥ `huntLocal`,
+   neighbouring states join at `huntRegional`, the King's elite at `huntRoyal`) → crown armies move one province and
+   fight (ambushes by bands lying in wait come first, then sieges and retakes, then searches for bands) → refill and
+   reinforce → scout reports.
+3. Economy (`runEconomy`), healing and morale (`recover`), prosperity recovery, `cleanup` (removes empty divisions).
+4. Alert falls if no band was loud. Victory if the capital is rebel-held.
+5. `turn++`, reset actions, stances and `loud`, then `checkLevelUp`.
+
+## Battles (`battle.ts` → `war.ts`)
+
+`fight()` runs up to 6 rounds (8 with walls). Each side's power = soldiers × quality (XP) × morale × modifiers
+(terrain and walls help the defender; an ambush gives the attacker a first-round bonus and shocks the defender's morale;
+a per-battle "fortune" roll of ±35% adds realistic upsets). Losses ≈ 5% of the enemy's power per round (square law),
+capped at 35% of a side per round. Morale drains with losses and with being outmatched; a side breaks (rout, then a
+heavy pursuit with captures) or withdraws in order (light pursuit); otherwise the result is a stalemate.
+Outcomes are seen from the attacker's side: `decisive_victory`, `victory`, `pyrrhic_victory`, `stalemate`,
+`repulsed`, `defeat`, `rout`. `MIRROR` flips them for the other side. `engage()` does the rest: prisoners
+(20% of captured crown soldiers join a rebel win, the rest are released or ransomed; captured rebels die), XP,
+renown, alert, sympathy, retreats, capture of provinces, and the leader's fate.
+
+## Progression
+
+- **In-run perks** (`perks.ts`): renown level = floor(sqrt(renown / 40)), so levels come at 40, 160, 360, 640…
+  Each level offers 3 random perks not yet owned. `perkChoices` blocks every action (`blocked()` returns
+  "Choose a perk first.") until `choosePerk()`. If every perk is owned, a level gives 60 coin instead. Each level also
+  passively gives +3% combat (`rebelPowerBonus`) and +5% recruits.
+  Perk effects are checked with `hasPerk(g, id)` where they apply:
+  quartermaster→economy, scouts→ai/rebellion/ProvinceSheet, drillmasters/ransom/stubborn→war,
+  firebrand/foragers/forcedMarch/hiddenNetwork→rebellion, surgeons→ai.recover.
+- **Legacy upgrades** (`meta.ts`): permanent, bought with legacy points. They are copied into `g.upgrades` at run
+  start and read as `g.upgrades.<id>` (levels). Meta is saved separately from the run.
+
+## Saves
+
+- `localStorage['cfi.save.v1']`: the current `GameState` (the key name is historical; the format version is
+  `GameState.version`, currently `SAVE_VERSION = 2`). `localStorage['cfi.meta.v1']`: `Meta`.
+- **If you change the shape of `GameState`, bump `SAVE_VERSION` and add a step to `migrate()` in `game.ts`, plus a
+  test in `tests/perks.test.ts` (see "save migration").** Finished runs are not resumed.
+
+## Balance
+
+Tuning numbers are in `src/engine/balance.ts` (plus a few local constants in `battle.ts`, `meta.ts` and `perks.ts`).
+After changing balance, run `npx vitest run tests/balance.test.ts --silent=false` and compare. Latest numbers
+(the bot always picks the first perk offered):
+
+| | wins / 30 | median weeks survived | avg legacy |
+|---|---|---|---|
+| First run (no upgrades) | 0 | ~31 | ~66 |
+| All upgrades maxed | 0 | ~91 | ~236 |
+
+The bot is cautious and weak, so treat these as relative numbers, not as how a human will do. All upgrades cost about
+3,200 legacy in total.
+
+## Status
+
+Done and tested:
+- Fixed map, states, governors, settlements, finite population, economy
+- Every division persistent and named, with exact counts; crown refills and reinforcement between divisions
+- Battle simulation with partial outcomes and battle reports
+- Crown AI: hunting with per-band intel, retaking provinces, raising levies, the king paying governors' debts
+- Rebel actions: march, recruit, agitate, raid outskirts or settlement, attack or take a settlement, ambush,
+  hide, lie in wait, rest, garrison, absorb
+- Experience tiers with dilution; in-run perks (10) and multiple bands; legacy upgrades (11); rebirth
+- Mobile UI: menu, start picker, map with sheet, divisions list (filters and sort), log, battle report,
+  perk choice, rebellion overview, game over, legacy, settings with a how-to-play section; PWA manifest and service worker
+
+Known gaps and ideas, not built yet:
+- The map doesn't pan to keep the selected province or band visible above the bottom sheet.
+- Rebel garrisons can't move; there is no way to move men between provinces other than with bands.
+- Crown AI is simple: no strategic defence of the capital beyond the static Royal Guard; field armies don't
+  combine across states on their own; crown divisions never ambush.
+- No population growth or natural deaths (by design for now); prosperity slowly recovers.
+- No sound, no animations on the map, no tutorial beyond Settings → How to play.
+- No Capacitor (native store) wrapper yet; it is a PWA only.
+- The app icon is a single SVG; some platforms want PNG icons in the manifest.
+
+## Conventions
+
+- Keep the UI uncluttered: one dark theme, one accent colour, big touch targets. New information goes in sheets or
+  modals, not more items in the top bar.
+- Game text: use `the(name)` / `The(name)` when a sentence puts "the" before a unit name (many names already start
+  with "The").
+- Add new tuning numbers to `balance.ts`, and new data fields to `types.ts` (with a save migration).
+- Tests: add a test in `tests/` for any rule change. The population ledger and battle conservation tests must
+  stay green.

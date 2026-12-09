@@ -173,3 +173,16 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .over-stats .k { font-size: 12px; color: var(--muted); }
 .prose { line-height: 1.55; font-size: 15px; color: #cfcbc1; }
 .prose b { color: var(--text); }
+
+/* Level & perks */
+.level { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 2px 0; }
+.level-bar { width: 30px; height: 3px; }
+.level-bar > i { background: var(--good); }
+.perk { width: 100%; text-align: left; padding: 14px; border-radius: 14px; background: var(--panel-2); border: 1px solid var(--line); margin-top: 10px; }
+.perk b { display: block; font-size: 16px; margin-bottom: 3px; }
+.perk span { font-size: 13px; color: var(--muted); line-height: 1.4; }
+.perk:active { border-color: var(--accent); }
+.perk.owned { padding: 10px 12px; margin-top: 8px; }
+.band-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.spotted { color: var(--bad); }
+.unseen { color: var(--good); }

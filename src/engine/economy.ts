@@ -1,7 +1,7 @@
 import { B } from './balance';
 import { wageMultiplier } from './experience';
 import type { Division, GameState, Province } from './types';
-import { clamp, log } from './util';
+import { clamp, log, the } from './util';
 
 export function provinceIncome(p: Province): { rural: number; urban: number } {
   return {
@@ -52,7 +52,7 @@ export function summarizeEconomy(g: GameState): EconomySummary {
   for (const d of g.divisions) {
     const u = upkeep(d);
     const who = payer(d);
-    if (who === 'rebel') s.rebelUpkeep += u;
+    if (who === 'rebel') s.rebelUpkeep += u * (g.rebellion.perks.includes('quartermaster') ? 0.85 : 1);
     else if (who === 'crown') s.crownUpkeep += u;
     else s.stateUpkeep[who] += u;
   }
@@ -68,7 +68,7 @@ function unpaid(g: GameState, divs: Division[], fraction: number): void {
       d.soldiers -= leaving;
       const home = g.provinces[d.homeProvinceId];
       home.ruralPop += leaving;
-      if (leaving > 0 && d.side === 'rebel') log(g, `${leaving} unpaid men deserted the ${d.name}.`, 'bad');
+      if (leaving > 0 && d.side === 'rebel') log(g, `${leaving} unpaid men deserted ${the(d.name)}.`, 'bad');
     }
   }
 }

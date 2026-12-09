@@ -34,10 +34,16 @@ Capacitor later for the App Store and Play Store; no game code would need to cha
   other divisions dilute it.
 - **The Crown reacts:** rebel actions raise the alert level. Governors send divisions to hunt you, neighbouring
   governors join in, then the King sends his elite. Lost provinces are retaken.
+- **Renown and perks:** battles, raids and conquests earn renown. Each new level offers a choice of 3 perks for
+  the current run, such as Forced March, Scouts, Field Surgeons, or Hidden Network (split off extra bands that
+  take their own orders).
 - **Rebirth:** when your leader is captured, the run's achievements become legacy points for permanent upgrades.
   The first run is meant to be very hard.
 
 ## Code layout
+
+See [AGENTS.md](AGENTS.md) for the full guide to the code structure, game rules, and current status.
+
 
 - `src/engine/`: pure TypeScript simulation, with no UI code (world generation, battle, economy, AI, actions, meta).
   Tuning numbers live in `src/engine/balance.ts`.

@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type PointerEvent, type WheelEvent } from 'react';
 import { getGeometry, MAP_H, MAP_W } from '../../engine/world/geometry';
 import type { GameState } from '../../engine/types';
-import { band } from '../../engine/util';
+import { activeBand, rebelBands } from '../../engine/util';
 import { short } from '../format';
 
 interface Props {
@@ -36,7 +36,8 @@ export function KingdomMap({ game, selected, onSelect, showReach = true, showBan
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const gesture = useRef<{ moved: number; dist?: number }>({ moved: 0 });
 
-  const b = band(game);
+  const b = activeBand(game);
+  const bands = rebelBands(game);
   const reach = useMemo(() => (b && showReach ? new Set(geo.provinces[b.provinceId].neighbors) : new Set<number>()), [b, geo, showReach]);
 
   // Screen pixels → map units.
@@ -169,12 +170,26 @@ export function KingdomMap({ game, selected, onSelect, showReach = true, showBan
             </g>
           );
         })}
-        {showBand && b && (
-          <g transform={`translate(${geo.provinces[b.provinceId].center[0] - 26} ${geo.provinces[b.provinceId].center[1] - 8})`} pointerEvents="none">
-            <circle r={17} fill="var(--rebel)" stroke="#f3e6dc" strokeWidth={2.5} strokeDasharray={game.rebellion.stance === 'hidden' ? '4 3' : undefined} />
-            <path d="M-6,9 L-6,-10 L8,-5 L-6,0" fill="none" stroke="#f3e6dc" strokeWidth={2.5} strokeLinejoin="round" />
-          </g>
-        )}
+        {showBand &&
+          bands.map((bd, i) => {
+            const [cx, cy] = geo.provinces[bd.provinceId].center;
+            const sameBefore = bands.slice(0, i).filter((o) => o.provinceId === bd.provinceId).length;
+            const leader = bd.id === game.rebellion.bandId;
+            const active = bd.id === b?.id;
+            const r = leader ? 17 : 13;
+            return (
+              <g key={`b${bd.id}`} transform={`translate(${cx - 26 - sameBefore * 30} ${cy - 8})`} pointerEvents="none">
+                <circle r={r} fill="var(--rebel)" stroke={active && bands.length > 1 ? 'var(--accent)' : '#f3e6dc'} strokeWidth={active && bands.length > 1 ? 4 : 2.5} strokeDasharray={bd.stance === 'hidden' ? '4 3' : undefined} />
+                {leader ? (
+                  <path d="M-6,9 L-6,-10 L8,-5 L-6,0" fill="none" stroke="#f3e6dc" strokeWidth={2.5} strokeLinejoin="round" />
+                ) : (
+                  <text y={5} fontSize={14} fontWeight={700} fill="#f3e6dc" textAnchor="middle">
+                    {i + 1}
+                  </text>
+                )}
+              </g>
+            );
+          })}
       </g>
     </svg>
   );

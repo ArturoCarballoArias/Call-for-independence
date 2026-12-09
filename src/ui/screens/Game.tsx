@@ -4,11 +4,12 @@ import { KingdomMap } from '../map/KingdomMap';
 import { ProvinceSheet } from '../map/ProvinceSheet';
 import { BattleReport } from '../panels/BattleReport';
 import { DivisionsList } from '../panels/DivisionsList';
+import { PerkChoice, RebellionInfo } from '../panels/Perks';
 import { TopBar } from '../panels/TopBar';
 import { TurnLog } from '../panels/TurnLog';
 
 export function Game() {
-  const { game, tab, setTab, selected, select, nextWeek, reportQueue, toast, clearToast, go } = useGame();
+  const { game, tab, setTab, selected, select, nextWeek, reportQueue, toast, clearToast, go, infoOpen } = useGame();
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(clearToast, 2600);
@@ -49,11 +50,13 @@ export function Game() {
         <button className={`tab${tab === 'log' ? ' on' : ''}`} onClick={() => setTab('log')}>
           Log
         </button>
-        <button className={`btn endturn${actionsLeft === 0 ? ' primary' : ''}`} onClick={nextWeek}>
+        <button className={`btn endturn${actionsLeft === 0 ? ' primary' : ''}`} disabled={!!game.rebellion.perkChoices} onClick={nextWeek}>
           End week
         </button>
       </div>
       {reportQueue.length > 0 && <BattleReport game={game} id={reportQueue[0]} />}
+      {reportQueue.length === 0 && game.rebellion.perkChoices && game.status === 'playing' && <PerkChoice game={game} />}
+      {infoOpen && !game.rebellion.perkChoices && <RebellionInfo game={game} />}
     </div>
   );
 }

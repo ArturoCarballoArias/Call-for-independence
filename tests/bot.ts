@@ -4,6 +4,7 @@ import { rebelRecruitable } from '../src/engine/recruitment';
 import type { GameState, UpgradeLevels } from '../src/engine/types';
 import { band, divisionsIn, neighborsOf } from '../src/engine/util';
 import { qualityOf } from '../src/engine/experience';
+import { choosePerk } from '../src/engine/perks';
 
 const power = (g: GameState, pid: number, side: 'crown' | 'rebel', fieldOnly = false) =>
   divisionsIn(g, pid, side)
@@ -55,10 +56,12 @@ export function playRun(seed: number, upgrades: UpgradeLevels = {}, maxTurns = 3
   const g = newGame(start, upgrades, seed);
   while (g.status === 'playing' && g.turn <= maxTurns) {
     while (g.rebellion.actionsLeft > 0 && g.status === 'playing') {
+      if (g.rebellion.perkChoices) choosePerk(g, g.rebellion.perkChoices[0]);
       const r = perform(g, botAction(g));
       if (!r.ok) perform(g, { type: 'hide' });
     }
     endTurn(g);
+    if (g.rebellion.perkChoices) choosePerk(g, g.rebellion.perkChoices[0]);
   }
   return g;
 }

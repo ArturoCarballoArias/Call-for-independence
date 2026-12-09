@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
-import { createWorld } from '../../engine/world/generate';
-import type { GameState } from '../../engine/types';
+import { previewGame } from '../../engine/game';
 import { useGame } from '../../store/game';
 import { KingdomMap } from '../map/KingdomMap';
 import { fmt, short } from '../format';
@@ -10,15 +9,7 @@ export function NewRun() {
   const { go, startRun, game } = useGame();
   const [sel, setSel] = useState<number | null>(null);
   // A preview of the kingdom as it stands before the first spark.
-  const preview = useMemo<GameState>(() => {
-    const w = createWorld();
-    return {
-      version: 0, rngState: 0, turn: 0, status: 'playing', endReason: null, kingdom: w.kingdom, states: w.states, provinces: w.provinces,
-      divisions: w.divisions, nextDivisionId: 0, nextBattleId: 0, battles: [], log: [], upgrades: {}, dead: 0,
-      intel: { knownProvinceId: null, knownAge: 0 },
-      rebellion: { leader: '', coin: 0, renown: 0, bandId: -1, actionsPerTurn: 1, actionsLeft: 1, stance: 'none', loudThisTurn: false, stats: { turnsSurvived: 0, battlesFought: 0, battlesWon: 0, enemiesKilled: 0, provincesTaken: 0, maxProvinces: 0, recruited: 0, maxSoldiers: 0 } },
-    };
-  }, []);
+  const preview = useMemo(previewGame, []);
   const p = sel !== null ? preview.provinces[sel] : null;
   const garrison = p ? preview.divisions.filter((d) => d.provinceId === p.id).reduce((a, d) => a + d.soldiers, 0) : 0;
   const isCapital = p?.settlement.kind === 'capital';

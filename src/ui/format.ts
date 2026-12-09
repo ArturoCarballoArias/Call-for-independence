@@ -5,7 +5,7 @@ export const short = (n: number) => (n >= 10000 ? `${Math.round(n / 1000)}k` : n
 export const pct = (v: number) => `${Math.round(v * 100)}%`;
 
 export function ownerLabel(g: GameState, d: Division): string {
-  if (d.side === 'rebel') return d.id === g.rebellion.bandId ? `Led by ${g.rebellion.leader}` : 'Rebel garrison';
+  if (d.side === 'rebel') return d.id === g.rebellion.bandId ? `Led by ${g.rebellion.leader}` : d.kind === 'rebelBand' ? 'Rebel band' : 'Rebel garrison';
   if (d.command === 'king') return d.kind === 'royalGuard' ? 'Royal Guard' : "King's army";
   const st = d.stateId !== null ? g.states[d.stateId] : null;
   if (d.command === 'garrison') return `Garrison · ${st?.name ?? ''}`;

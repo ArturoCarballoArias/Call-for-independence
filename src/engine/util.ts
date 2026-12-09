@@ -43,8 +43,23 @@ export function divisionsIn(g: GameState, provinceId: number, side?: 'crown' | '
   return g.divisions.filter((d) => d.provinceId === provinceId && (!side || d.side === side) && d.soldiers + d.wounded > 0);
 }
 
+/** The leader's band. */
 export function band(g: GameState): Division | undefined {
   return g.divisions.find((d) => d.id === g.rebellion.bandId);
+}
+
+/** The band currently taking orders (falls back to the leader's band). */
+export function activeBand(g: GameState): Division | undefined {
+  return g.divisions.find((d) => d.id === g.rebellion.activeBandId && d.kind === 'rebelBand') ?? band(g);
+}
+
+/** All mobile rebel bands, the leader's first. */
+export function rebelBands(g: GameState): Division[] {
+  return g.divisions.filter((d) => d.kind === 'rebelBand').sort((a, b) => (a.id === g.rebellion.bandId ? -1 : b.id === g.rebellion.bandId ? 1 : a.id - b.id));
+}
+
+export function hasPerk(g: GameState, id: string): boolean {
+  return g.rebellion.perks.includes(id);
 }
 
 export function totalPop(p: Province): number {
@@ -86,3 +101,14 @@ export function takePop(p: Province, n: number, preferSettlement = false): numbe
 }
 
 export const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
+
+/** "the X" unless the name already starts with "The" (e.g. "The Royal Guard"). */
+export function the(name: string): string {
+  return /^the /i.test(name) ? name : `the ${name}`;
+}
+
+/** Same, capitalised for the start of a sentence. */
+export function The(name: string): string {
+  const t = the(name);
+  return t[0].toUpperCase() + t.slice(1);
+}

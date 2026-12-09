@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import { endTurn, newGame, SAVE_VERSION } from '../engine/game';
+import { endTurn, migrate, newGame } from '../engine/game';
+import { choosePerk } from '../engine/perks';
 import { buyUpgrade, newMeta, settleRun } from '../engine/meta';
 import { perform, type RebelAction } from '../engine/rebellion';
 import type { GameState, Meta } from '../engine/types';
@@ -43,6 +44,10 @@ interface Store {
   select: (id: number | null) => void;
   startRun: (provinceId: number) => void;
   act: (a: RebelAction) => void;
+  pickPerk: (id: string) => void;
+  /** Show the rebellion overview (level, perks, bands). */
+  infoOpen: boolean;
+  setInfo: (open: boolean) => void;
   nextWeek: () => void;
   openReport: (id: number) => void;
   closeReport: () => void;
@@ -52,7 +57,7 @@ interface Store {
   clearToast: () => void;
 }
 
-const savedGame = load<GameState>(SAVE_KEY);
+const savedGame = migrate(load<unknown>(SAVE_KEY));
 
 export const useGame = create<Store>((set, get) => {
   const finishIfOver = (g: GameState) => {
@@ -69,7 +74,9 @@ export const useGame = create<Store>((set, get) => {
   return {
     screen: 'menu',
     tab: 'map',
-    game: savedGame && savedGame.version === SAVE_VERSION && savedGame.status === 'playing' ? savedGame : null,
+    game: savedGame,
+    infoOpen: false,
+    setInfo: (infoOpen) => set({ infoOpen }),
     meta: load<Meta>(META_KEY) ?? newMeta(),
     selected: null,
     reportQueue: [],
@@ -98,6 +105,16 @@ export const useGame = create<Store>((set, get) => {
       save(SAVE_KEY, g);
       set({ game: g, toast: res.battleId ? null : res.message, reportQueue: res.battleId ? [res.battleId] : [] });
       finishIfOver(g);
+    },
+
+    pickPerk: (id) => {
+      const cur = get().game;
+      if (!cur) return;
+      const g = structuredClone(cur);
+      if (choosePerk(g, id)) {
+        save(SAVE_KEY, g);
+        set({ game: g });
+      }
     },
 
     nextWeek: () => {

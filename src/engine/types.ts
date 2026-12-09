@@ -51,7 +51,7 @@ export interface StateInfo {
 
 export type Task =
   | { type: 'home' }
-  | { type: 'hunt'; targetProvinceId: number; searchTurns: number }
+  | { type: 'hunt'; bandId: number; targetProvinceId: number; searchTurns: number }
   | { type: 'retake'; targetProvinceId: number }
   | { type: 'return' };
 
@@ -71,6 +71,10 @@ export interface Division {
   /** Strength the commander tries to keep the division at. */
   targetStrength: number;
   task: Task;
+  /** Rebel bands only: posture for this week. */
+  stance?: Stance;
+  /** Rebel bands only: did this band do something loud this week (raid, attack, battle)? */
+  loud?: boolean;
 }
 
 export interface RebelStats {
@@ -88,20 +92,32 @@ export interface Rebellion {
   leader: string;
   coin: number;
   renown: number;
-  bandId: number; // division the leader travels with
+  /** The band the leader travels with. If it is destroyed and the leader is captured, the run ends. */
+  bandId: number;
+  /** The band currently receiving orders (any rebel band). */
+  activeBandId: number;
   actionsPerTurn: number;
   actionsLeft: number;
-  stance: Stance;
-  /** Did the band do something loud this turn (raid, attack, battle)? */
-  loudThisTurn: boolean;
+  /** Renown level reached; each level grants a perk. */
+  level: number;
+  /** Perk ids chosen this run. */
+  perks: string[];
+  /** Perks on offer after a level-up; actions wait until one is picked. */
+  perkChoices: string[] | null;
+  /** Forced March perk: free move already used this week. */
+  freeMoveUsed: boolean;
   stats: RebelStats;
 }
 
+export interface Sighting {
+  provinceId: number;
+  /** Turns since the sighting. */
+  age: number;
+}
+
 export interface CrownIntel {
-  /** Province the crown believes the leader's band is in. */
-  knownProvinceId: number | null;
-  /** Turns since that sighting. */
-  knownAge: number;
+  /** Where the Crown believes each rebel band is, keyed by division id. */
+  sightings: Record<number, Sighting>;
 }
 
 export interface Kingdom {
