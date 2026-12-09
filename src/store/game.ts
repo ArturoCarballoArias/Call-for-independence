@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { endTurn, migrate, newGame } from '../engine/game';
 import { choosePerk } from '../engine/perks';
 import { buyUpgrade, newMeta, settleRun } from '../engine/meta';
-import { perform, type RebelAction } from '../engine/rebellion';
+import { perform, resolveAttack, type AttackChoice, type RebelAction } from '../engine/rebellion';
 import type { GameState, Meta } from '../engine/types';
 
 /** structuredClone where available (Safari 15.4+), JSON copy otherwise. Game state is plain JSON data. */
@@ -47,6 +47,15 @@ interface Store {
   select: (id: number | null) => void;
   startRun: (provinceId: number) => void;
   act: (a: RebelAction) => void;
+  /** An action waiting for the player to confirm it (with its estimate). */
+  confirm: RebelAction | null;
+  ask: (a: RebelAction) => void;
+  cancelConfirm: () => void;
+  /** Answer a Crown attack on a band. */
+  answer: (attackId: number, choice: AttackChoice) => void;
+  /** Division shown in the detail panel. */
+  detail: number | null;
+  showDetail: (id: number | null) => void;
   pickPerk: (id: string) => void;
   /** Show the rebellion overview (level, perks, bands). */
   infoOpen: boolean;
@@ -82,6 +91,8 @@ export const useGame = create<Store>((set, get) => {
     setInfo: (infoOpen) => set({ infoOpen }),
     meta: load<Meta>(META_KEY) ?? newMeta(),
     selected: null,
+    confirm: null,
+    detail: null,
     reportQueue: [],
     toast: null,
     lastLegacy: 0,
@@ -93,7 +104,25 @@ export const useGame = create<Store>((set, get) => {
     startRun: (provinceId) => {
       const g = newGame(provinceId, get().meta.upgrades, (Date.now() ^ (Math.random() * 1e9)) | 0);
       save(SAVE_KEY, g);
-      set({ game: g, screen: 'game', tab: 'map', selected: provinceId, reportQueue: [] });
+      set({ game: g, screen: 'game', tab: 'map', selected: provinceId, reportQueue: [], confirm: null, detail: null });
+    },
+
+    ask: (confirm) => set({ confirm }),
+    cancelConfirm: () => set({ confirm: null }),
+    showDetail: (detail) => set({ detail }),
+
+    answer: (attackId, choice) => {
+      const cur = get().game;
+      if (!cur) return;
+      const g = clone(cur);
+      const res = resolveAttack(g, attackId, choice);
+      if (!res.ok) {
+        set({ toast: res.message });
+        return;
+      }
+      save(SAVE_KEY, g);
+      set({ game: g, toast: res.message, reportQueue: res.battleId ? [res.battleId] : [] });
+      finishIfOver(g);
     },
 
     act: (a) => {
@@ -101,6 +130,7 @@ export const useGame = create<Store>((set, get) => {
       if (!cur) return;
       const g = clone(cur);
       const res = perform(g, a);
+      set({ confirm: null });
       if (!res.ok) {
         set({ toast: res.message });
         return;

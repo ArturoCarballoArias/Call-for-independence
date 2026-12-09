@@ -212,8 +212,9 @@ export function fight(attackers: Division[], defenders: Division[], o: BattleOpt
     const rel = Math.min(2, enemy.quality / s.quality);
     const sizeRel = Math.min(2, Math.sqrt(enemy.start / Math.max(1, s.start)));
     const base = 15 + rounds.length * 4;
-    const amount = base * rel * (0.6 + 0.4 * sizeRel) * (won ? 1.6 : drawn ? 1.1 : 0.7);
-    for (const d of s.divs) if (d.soldiers > 0) gainXp(d, amount * (d.xp > 600 ? 0.5 : 1));
+    // Even a beating teaches the survivors something, the wounded included.
+    const amount = base * rel * (0.6 + 0.4 * sizeRel) * (won ? 1.6 : drawn ? 1.1 : 0.8);
+    for (const d of s.divs) if (d.soldiers + d.wounded > 0) gainXp(d, amount * (d.xp > 600 ? 0.5 : 1));
   };
   award(A, D, attackerWon, outcome === 'stalemate');
   award(D, A, defenderWon, outcome === 'stalemate');
@@ -235,7 +236,7 @@ export function fight(attackers: Division[], defenders: Division[], o: BattleOpt
     result: strength(s) <= 0 && s.divs.every((d) => d.wounded === 0) ? 'destroyed' : s.state === 'fighting' ? 'held' : s.state,
     divisions: s.divs.map((d) => {
       const b = s.before.get(d.id)!;
-      return { id: d.id, name: d.name, before: b.soldiers, after: d.soldiers, tierBefore: tierOf(b.xp), tierAfter: tierOf(d.xp) };
+      return { id: d.id, name: d.name, before: b.soldiers, after: d.soldiers, tierBefore: tierOf(b.xp), tierAfter: tierOf(d.xp), xpBefore: b.xp, xpAfter: d.xp };
     }),
   });
   return {

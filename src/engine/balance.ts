@@ -40,6 +40,22 @@ export const B = {
   detectPerAlert: 0.006,
   hiddenDetectFactor: 0.4,
 
+  // Exposure (per band, 0..100)
+  exposeThreshold: 60, // at or above this the band is exposed: the Crown knows where it is and may attack
+  exposeRecruit: 10,
+  exposeAgitate: 6,
+  exposeRaidOutskirts: 30,
+  exposeRaidSettlement: 40,
+  exposeSneak: 15,
+  exposeDecay: 10, // per week
+  exposeDecayLow: 35, // per week while lying low
+  exposeCarryOnMove: 0.3, // share kept when marching to another province
+  exposeCarryOnRetreat: 0.5,
+
+  // Crown attacks on exposed bands
+  attackRatio: 1.1, // a commander attacks when he thinks he is this much stronger
+  sallyRatio: 1.6, // a garrison leaves its walls only when clearly stronger
+
   // Leader
   leaderCaptureOnRout: 0.3,
   leaderCaptureOnDestroyed: 0.5,

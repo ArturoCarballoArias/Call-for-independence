@@ -186,3 +186,22 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .band-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 .spotted { color: var(--bad); }
 .unseen { color: var(--good); }
+
+/* 1.0.5: places, exposure, forecasts */
+.noticed { color: var(--accent); }
+.div-row.tap { cursor: pointer; }
+.div-row.tap:active { background: var(--panel-2); }
+.you-are-here { color: var(--text); }
+.meter { position: relative; height: 6px; border-radius: 3px; background: var(--line); overflow: visible; }
+.meter > i { display: block; height: 100%; border-radius: 3px; background: var(--good); }
+.meter > i.noticed { background: var(--accent); }
+.meter > i.spotted { background: var(--bad); }
+.meter > i.xp { background: var(--accent); }
+.meter > b { position: absolute; top: -3px; width: 2px; height: 12px; background: var(--text); opacity: 0.6; }
+.odds { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--line); margin: 14px 0 6px; }
+.odds > i { display: block; height: 100%; }
+.odds .w { background: var(--good); }
+.odds .d { background: var(--muted); }
+.odds .l { background: var(--bad); }
+.xp-gain { color: var(--good); }
+.modal .foot .grow { flex: 1; }

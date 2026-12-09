@@ -1,0 +1,111 @@
+import { powerOf, qualityOf } from './experience';
+import type { RebelAction } from './rebellion';
+import type { Division, GameState, PendingAttack, Terrain } from './types';
+import { clamp, divisionsAt, hasPerk, isExposed } from './util';
+import { rebelPowerBonus, type EngageOptions } from './war';
+
+/**
+ * Who fights whom, and how, if the active band takes an action. Shared by perform() and the forecasts
+ * so the estimate the player sees is always the battle that would be fought.
+ */
+export interface BattlePlan {
+  attackers: Division[];
+  defenders: Division[];
+  provinceId: number;
+  opt: EngageOptions;
+  /** Ambushes only: chance the target spots the band and the ambush becomes an open fight. */
+  spotChance?: number;
+}
+
+const crownAt = (g: GameState, pid: number, place: Division['location']) => divisionsAt(g, pid, place, 'crown').filter((d) => d.soldiers > 0);
+
+/** Chance a marching column notices an ambush before it is sprung. */
+export function ambushSpotChance(g: GameState, b: Division, t: Division): number {
+  // A hunting army that knows where you are is hard to surprise.
+  const wary = t.task.type === 'hunt' && g.intel.sightings[b.id]?.provinceId === b.provinceId;
+  const scouts = hasPerk(g, 'scouts') ? 0.6 : 1;
+  return (wary ? 0.45 : 0.15) * scouts * (1 - 0.12 * (g.upgrades.shadows ?? 0));
+}
+
+export function battlePlan(g: GameState, b: Division, a: RebelAction): BattlePlan | null {
+  const p = g.provinces[b.provinceId];
+  const s = p.settlement;
+  switch (a.type) {
+    case 'raidCountryside': {
+      const defenders = crownAt(g, p.id, 'outskirts');
+      return defenders.length ? { attackers: [b], defenders, provinceId: p.id, opt: { ambush: true, maxRounds: 3, title: `Raid on the farms of ${p.name}` } } : null;
+    }
+    case 'raidSettlement': {
+      const defenders = crownAt(g, p.id, 'settlement');
+      return defenders.length ? { attackers: [b], defenders, provinceId: p.id, opt: { ambush: true, maxRounds: 3, title: `Raid on ${s.name}` } } : null;
+    }
+    case 'attack': {
+      if (a.targetId !== undefined) {
+        const t = g.divisions.find((d) => d.id === a.targetId);
+        return t ? { attackers: [b], defenders: [t], provinceId: p.id, opt: { title: `Battle of ${p.name}` } } : null;
+      }
+      if (p.controller === 'crown') {
+        const defenders = crownAt(g, p.id, 'settlement');
+        if (!defenders.length) return null;
+        // Striking from inside the walls, unseen, is a rising in the streets: no walls, and surprise.
+        const inside = b.location === 'settlement';
+        const rising = inside && !isExposed(b);
+        const siege = !inside && s.walls > 0;
+        return {
+          attackers: [b],
+          defenders,
+          provinceId: p.id,
+          opt: { siege, ambush: rising, capture: true, title: rising ? `Rising in ${s.name}` : siege ? `Assault on ${s.name}` : `Battle of ${s.name}` },
+        };
+      }
+      const defenders = crownAt(g, p.id, b.location);
+      return defenders.length ? { attackers: [b], defenders, provinceId: p.id, opt: { title: `Battle of ${p.name}` } } : null;
+    }
+    case 'ambush': {
+      const t = g.divisions.find((d) => d.id === a.targetId);
+      if (!t) return null;
+      return { attackers: [b], defenders: [t], provinceId: t.provinceId, opt: { ambush: true, title: `Ambush at ${g.provinces[t.provinceId].name}` }, spotChance: ambushSpotChance(g, b, t) };
+    }
+    default:
+      return null;
+  }
+}
+
+/** Chance a hidden band is noticed slipping into a Crown-held settlement. */
+export function sneakChance(g: GameState, b: Division): number {
+  const p = g.provinces[b.provinceId];
+  const watch = crownAt(g, p.id, 'settlement').reduce((a, d) => a + d.soldiers, 0);
+  // Many men are harder to hide; a big town is easier to blend into; a strong watch sees more.
+  const crowd = b.soldiers / (b.soldiers + p.settlement.pop * 0.05);
+  const guard = 0.7 + Math.min(0.6, watch / (watch + b.soldiers * 3 + 1));
+  const friends = 1 - p.sympathy / 150;
+  const skill = (hasPerk(g, 'scouts') ? 0.8 : 1) * (1 - 0.1 * (g.upgrades.shadows ?? 0));
+  return clamp((0.05 + 0.6 * crowd) * guard * friends * skill, 0.03, 0.9);
+}
+
+/** The forces still involved in a pending Crown attack (null if it can no longer happen). */
+export function pendingForces(g: GameState, pa: PendingAttack): { band: Division; attackers: Division[]; garrisons: Division[] } | null {
+  const band = g.divisions.find((d) => d.id === pa.bandId);
+  const attackers = pa.attackerIds.map((id) => g.divisions.find((d) => d.id === id)).filter((d): d is Division => !!d && d.provinceId === pa.provinceId && d.soldiers > 0);
+  if (!band || band.provinceId !== pa.provinceId || !attackers.length) return null;
+  const garrisons = divisionsAt(g, pa.provinceId, pa.location, 'rebel').filter((d) => d.kind === 'rebelGarrison' && d.soldiers > 0);
+  return { band, attackers, garrisons };
+}
+
+const COVER: Record<Terrain, number> = { plains: 1, forest: 0.7, hills: 0.75, marsh: 0.7 };
+
+/** Chance that a retreat behind a rearguard of `rearguard` men fails and the whole band is caught. */
+export function retreatOdds(g: GameState, pa: PendingAttack, rearguard: number): number {
+  const f = pendingForces(g, pa);
+  if (!f) return 0;
+  const p = g.provinces[pa.provinceId];
+  const b = f.band;
+  const n = clamp(Math.floor(rearguard), 0, b.soldiers);
+  const enemy = Math.max(1, powerOf(f.attackers));
+  let screen = (n * qualityOf(b.xp) * (0.45 + b.morale / 180) + powerOf(f.garrisons)) * rebelPowerBonus(g);
+  if (pa.siege) screen *= 1 + 0.4 * p.settlement.walls;
+  const cover = Math.min(1, (screen / enemy) * 4);
+  // A big column is slow to get away; friendly villagers hide stragglers.
+  const size = clamp(0.7 + (b.soldiers - n) / 600, 0.7, 1.5);
+  return clamp((0.7 - 0.5 * cover) * COVER[p.terrain] * size * (1 - p.sympathy / 250), 0.03, 0.85);
+}

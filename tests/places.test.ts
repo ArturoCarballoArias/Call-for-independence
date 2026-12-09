@@ -1,0 +1,216 @@
+import { describe, expect, it } from 'vitest';
+import { moveAndFight } from '../src/engine/ai';
+import { fight } from '../src/engine/battle';
+import { forecastAction, forecastRecruit, forecastStand } from '../src/engine/forecast';
+import { endTurn, migrate, newGame, SAVE_VERSION } from '../src/engine/game';
+import { retreatOdds, sneakChance } from '../src/engine/plans';
+import { blocked, perform, resolveAttack } from '../src/engine/rebellion';
+import { seededRng } from '../src/engine/rng';
+import type { Division, GameState } from '../src/engine/types';
+import { band, divisionsAt, isExposed, neighborsOf, totalPop } from '../src/engine/util';
+
+const people = (g: GameState) =>
+  g.provinces.reduce((a, p) => a + totalPop(p), 0) + g.divisions.reduce((a, d) => a + d.soldiers + d.wounded, 0) + g.dead;
+
+/** A fresh game with a band of `men` and a Crown column of `crown` men in the band's outskirts. */
+function standoff(seed: number, men = 120, crown = 400): { g: GameState; b: Division; c: Division } {
+  const g = newGame(10, {}, seed);
+  const b = band(g)!;
+  b.soldiers = men;
+  const c = g.divisions.find((d) => d.kind === 'stateDivision')!;
+  c.provinceId = b.provinceId;
+  c.location = 'outskirts';
+  c.soldiers = crown;
+  c.task = { type: 'return' };
+  c.homeProvinceId = b.provinceId; // already home: it will not march off
+  return { g, b, c };
+}
+
+describe('settlements and outskirts', () => {
+  it('Crown units start inside settlements and the band in the outskirts', () => {
+    const g = newGame(10, {}, 1);
+    expect(g.divisions.filter((d) => d.side === 'crown').every((d) => d.location === 'settlement')).toBe(true);
+    expect(band(g)!.location).toBe('outskirts');
+    expect(band(g)!.exposure).toBe(0);
+  });
+
+  it('a band must leave the settlement before marching away', () => {
+    const g = newGame(10, {}, 2);
+    const b = band(g)!;
+    g.provinces[b.provinceId].controller = 'rebel';
+    g.rebellion.actionsLeft = 5;
+    expect(perform(g, { type: 'enterSettlement' }).ok).toBe(true);
+    expect(b.location).toBe('settlement');
+    expect(blocked(g, { type: 'move', to: neighborsOf(b.provinceId)[0] })).toMatch(/Leave/);
+    perform(g, { type: 'leaveSettlement' });
+    expect(perform(g, { type: 'move', to: neighborsOf(10)[0] }).ok).toBe(true);
+    expect(b.location).toBe('outskirts');
+  });
+
+  it('a hidden band can sneak into a Crown settlement, an exposed one cannot', () => {
+    const g = newGame(10, {}, 3);
+    const b = band(g)!;
+    const chance = sneakChance(g, b);
+    expect(chance).toBeGreaterThan(0);
+    expect(chance).toBeLessThan(1);
+    b.exposure = 80;
+    expect(blocked(g, { type: 'enterSettlement' })).toMatch(/exposed/);
+    b.exposure = 0;
+    perform(g, { type: 'enterSettlement' });
+    expect(b.location).toBe('settlement');
+    expect(b.exposure).toBeGreaterThan(0);
+  });
+
+  it('marching to another province carries only part of the exposure', () => {
+    const g = newGame(10, {}, 4);
+    const b = band(g)!;
+    b.exposure = 80;
+    perform(g, { type: 'move', to: neighborsOf(10)[0] });
+    expect(isExposed(b)).toBe(false);
+  });
+});
+
+describe('recruiting', () => {
+  it('raises a number within the forecast range, never more than asked', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const g = newGame(10, {}, seed);
+      g.rebellion.coin = 100000;
+      g.provinces[10].sympathy = 80;
+      const f = forecastRecruit(g);
+      const b = band(g)!;
+      const before = b.soldiers;
+      perform(g, { type: 'recruit' });
+      const n = b.soldiers - before;
+      expect(n).toBeGreaterThanOrEqual(f.min);
+      expect(n).toBeLessThanOrEqual(f.max);
+    }
+    const g = newGame(10, {}, 9);
+    g.rebellion.coin = 100000;
+    g.provinces[10].sympathy = 80;
+    const before = band(g)!.soldiers;
+    perform(g, { type: 'recruit', max: 3 });
+    expect(band(g)!.soldiers - before).toBeLessThanOrEqual(3);
+  });
+});
+
+describe('forecasts', () => {
+  it('are deterministic and never touch the game', () => {
+    const { g, c } = standoff(5);
+    const before = JSON.stringify(g);
+    const a = forecastAction(g, { type: 'ambush', targetId: c.id })!;
+    const b = forecastAction(g, { type: 'ambush', targetId: c.id })!;
+    expect(JSON.stringify(g)).toBe(before);
+    expect(a.battle).toEqual(b.battle);
+    expect(a.battle.win + a.battle.draw + a.battle.loss).toBeCloseTo(1);
+    expect(a.battle.attackerMen).toBe(120);
+    expect(a.battle.defenderMen).toBe(400);
+  });
+  it('a raid on an empty countryside needs no battle', () => {
+    const g = newGame(10, {}, 6);
+    expect(forecastAction(g, { type: 'raidCountryside' })).toBeNull();
+    expect(forecastAction(g, { type: 'raidSettlement' })).not.toBeNull();
+  });
+});
+
+describe('Crown attacks', () => {
+  it('a band that is not exposed is left alone, even next to an army', () => {
+    const { g } = standoff(7);
+    moveAndFight(g);
+    expect(g.pendingAttacks).toHaveLength(0);
+    expect(g.battles).toHaveLength(0);
+  });
+
+  it('an exposed band is attacked, and the player must answer first', () => {
+    const { g, b, c } = standoff(8);
+    b.exposure = 100;
+    moveAndFight(g);
+    expect(g.pendingAttacks).toHaveLength(1);
+    expect(g.pendingAttacks[0].attackerIds).toContain(c.id);
+    expect(blocked(g, { type: 'agitate' })).toMatch(/attack/);
+    const turn = g.turn;
+    endTurn(g);
+    expect(g.turn).toBe(turn); // the week waits for the answer
+    expect(forecastStand(g, g.pendingAttacks[0])).not.toBeNull();
+  });
+
+  it('exposed bands cannot ambush', () => {
+    const { g, b, c } = standoff(9);
+    expect(blocked(g, { type: 'ambush', targetId: c.id })).toBeNull();
+    b.exposure = 100;
+    expect(blocked(g, { type: 'ambush', targetId: c.id })).toMatch(/exposed/);
+  });
+
+  it('a strong garrison sallies out against an exposed band camped outside', () => {
+    const g = newGame(10, {}, 10);
+    const b = band(g)!;
+    b.exposure = 100;
+    b.soldiers = 20;
+    const gar = divisionsAt(g, 10, 'settlement', 'crown')[0];
+    gar.soldiers = 500;
+    moveAndFight(g);
+    const pa = g.pendingAttacks[0];
+    expect(pa.sally).toBe(true);
+    expect(gar.location).toBe('outskirts');
+  });
+
+  it('a stronger rearguard makes a retreat safer', () => {
+    const { g, b } = standoff(11, 300, 600);
+    b.exposure = 100;
+    moveAndFight(g);
+    const pa = g.pendingAttacks[0];
+    expect(retreatOdds(g, pa, 150)).toBeLessThan(retreatOdds(g, pa, 0));
+  });
+
+  it('fighting or retreating keeps the population ledger, and a retreat moves the band', () => {
+    let moved = 0;
+    for (let seed = 1; seed <= 30; seed++) {
+      const { g, b } = standoff(100 + seed, 200, 500);
+      b.exposure = 100;
+      moveAndFight(g);
+      const total = people(g);
+      const from = b.provinceId;
+      const r = resolveAttack(g, g.pendingAttacks[0].id, seed % 3 === 0 ? { type: 'fight' } : { type: 'retreat', rearguard: 40 });
+      expect(r.ok).toBe(true);
+      expect(people(g)).toBe(total);
+      expect(g.pendingAttacks).toHaveLength(0);
+      expect(g.divisions.some((d) => d.name.endsWith('Rearguard'))).toBe(false);
+      if (g.status === 'playing' && b.provinceId !== from) moved++;
+    }
+    expect(moved).toBeGreaterThan(5);
+  });
+});
+
+describe('experience in battle reports', () => {
+  it('records XP for both sides, the losers included', () => {
+    const mk = (id: number, soldiers: number, xp: number): Division => ({
+      id, name: `D${id}`, side: id === 1 ? 'rebel' : 'crown', command: 'state', kind: 'stateDivision', stateId: 1, homeProvinceId: 0, provinceId: 0,
+      location: 'outskirts', soldiers, wounded: 0, xp, morale: 70, targetStrength: soldiers, task: { type: 'home' },
+    });
+    const r = fight([mk(1, 200, 100)], [mk(2, 1200, 300)], { terrain: 'plains', walls: 0, ambush: false, attackerName: 'A', defenderName: 'D' }, seededRng(4));
+    for (const s of [r.attacker, r.defender]) for (const d of s.divisions) expect(d.xpAfter).toBeGreaterThan(d.xpBefore);
+  });
+});
+
+describe('save migration to version 3', () => {
+  it('places every unit and resets attacks', () => {
+    const g = newGame(10, {}, 12);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const old = structuredClone(g) as any;
+    old.version = 2;
+    for (const d of old.divisions) {
+      delete d.location;
+      delete d.exposure;
+    }
+    delete old.pendingAttacks;
+    delete old.nextAttackId;
+    old.intel.sightings[old.rebellion.bandId] = { provinceId: 10, age: 0 };
+    const m = migrate(old)!;
+    expect(m.version).toBe(SAVE_VERSION);
+    expect(m.divisions.every((d) => d.location === 'settlement' || d.location === 'outskirts')).toBe(true);
+    expect(m.divisions.filter((d) => d.side === 'crown').every((d) => d.location === 'settlement')).toBe(true);
+    expect(band(m)!.location).toBe('outskirts');
+    expect(isExposed(band(m)!)).toBe(true);
+    expect(m.pendingAttacks).toEqual([]);
+    endTurn(m);
+  });
+});

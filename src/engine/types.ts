@@ -13,6 +13,8 @@ export type DivisionKind =
   | 'rebelGarrison';
 export type Tier = 'Green' | 'Trained' | 'Regular' | 'Veteran' | 'Elite';
 export type Stance = 'none' | 'hidden' | 'ambush';
+/** Where in a province a division stands: the open country around the settlement, or inside it. */
+export type Place = 'outskirts' | 'settlement';
 
 export interface Settlement {
   name: string;
@@ -64,6 +66,8 @@ export interface Division {
   stateId: number | null;
   homeProvinceId: number;
   provinceId: number;
+  /** Outskirts or inside the settlement of `provinceId`. */
+  location: Place;
   soldiers: number;
   wounded: number;
   xp: number; // 0..1000
@@ -75,6 +79,8 @@ export interface Division {
   stance?: Stance;
   /** Rebel bands only: did this band do something loud this week (raid, attack, battle)? */
   loud?: boolean;
+  /** Rebel bands only: 0..100, how much attention the band has drawn where it is. Exposed at B.exposeThreshold. */
+  exposure?: number;
 }
 
 export interface RebelStats {
@@ -120,6 +126,19 @@ export interface CrownIntel {
   sightings: Record<number, Sighting>;
 }
 
+/** A Crown attack on a rebel band, waiting for the player to fight or withdraw. */
+export interface PendingAttack {
+  id: number;
+  provinceId: number;
+  location: Place;
+  attackerIds: number[];
+  bandId: number;
+  /** The band defends walls (inside a rebel-held settlement). */
+  siege: boolean;
+  /** The garrison left its walls to attack. */
+  sally: boolean;
+}
+
 export interface Kingdom {
   name: string;
   king: string;
@@ -130,7 +149,7 @@ export interface Kingdom {
 
 export interface SideReport {
   name: string;
-  divisions: { id: number; name: string; before: number; after: number; tierBefore: Tier; tierAfter: Tier }[];
+  divisions: { id: number; name: string; before: number; after: number; tierBefore: Tier; tierAfter: Tier; xpBefore: number; xpAfter: number }[];
   start: number;
   killed: number;
   wounded: number;
@@ -191,6 +210,9 @@ export interface GameState {
   nextBattleId: number;
   rebellion: Rebellion;
   intel: CrownIntel;
+  /** Crown attacks on exposed bands, answered by the player at the start of the week. */
+  pendingAttacks: PendingAttack[];
+  nextAttackId: number;
   battles: BattleReport[];
   log: LogEntry[];
   /** Upgrades active for this run (snapshot of meta at run start). */

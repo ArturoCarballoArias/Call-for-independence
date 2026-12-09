@@ -54,3 +54,8 @@ export function addSoldiers(div: Division, added: number, addedXp = RECRUIT_XP):
 export function gainXp(div: Division, amount: number): void {
   div.xp = Math.max(0, Math.min(MAX_XP, div.xp + amount));
 }
+
+/** Fighting power as a commander would judge it: numbers, training and spirit. */
+export function powerOf(ds: Division[]): number {
+  return ds.reduce((a, d) => a + d.soldiers * qualityOf(d.xp) * (0.45 + d.morale / 180), 0);
+}

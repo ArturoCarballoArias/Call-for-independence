@@ -10,13 +10,14 @@ import { recruitRebels, transferSoldiers } from '../src/engine/recruitment';
 import { summarizeEconomy } from '../src/engine/economy';
 import type { Division, GameState } from '../src/engine/types';
 import { band, totalPop } from '../src/engine/util';
+import { answerAttacks } from './bot';
 
 const people = (g: GameState) =>
   g.provinces.reduce((a, p) => a + totalPop(p), 0) + g.divisions.reduce((a, d) => a + d.soldiers + d.wounded, 0) + g.dead;
 
 const div = (over: Partial<Division>): Division => ({
   id: 1, name: 'X', side: 'crown', command: 'state', kind: 'stateDivision', stateId: 1, homeProvinceId: 0, provinceId: 0,
-  soldiers: 1000, wounded: 0, xp: 300, morale: 80, targetStrength: 1000, task: { type: 'home' }, ...over,
+  location: 'outskirts', soldiers: 1000, wounded: 0, xp: 300, morale: 80, targetStrength: 1000, task: { type: 'home' }, ...over,
 });
 
 describe('world', () => {
@@ -112,6 +113,7 @@ describe('population ledger', () => {
     g.rebellion.coin = 10000;
     recruitRebels(g, b, g.provinces[b.provinceId]);
     for (let t = 0; t < 25 && g.status === 'playing'; t++) {
+      answerAttacks(g);
       perform(g, { type: t % 3 === 0 ? 'agitate' : t % 3 === 1 ? 'recruit' : 'attack' });
       endTurn(g);
     }

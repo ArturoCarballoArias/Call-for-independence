@@ -1,6 +1,6 @@
 import { B } from './balance';
-import { fight, isWin, MIRROR, OUTCOME_LABEL } from './battle';
-import { addSoldiers, MAX_XP } from './experience';
+import { fight, isWin, MIRROR, OUTCOME_LABEL, type BattleOptions } from './battle';
+import { addSoldiers, MAX_XP, tierOf } from './experience';
 import { renownLevel } from './recruitment';
 import type { BattleReport, Division, GameState } from './types';
 import { addAlert, band, clamp, divisionsIn, hasPerk, log, neighborsOf, rngOf, the } from './util';
@@ -25,36 +25,43 @@ export interface EngageOptions {
   title?: string;
 }
 
+/** The battle options for a fight in the world: terrain, walls, ambush and every bonus. Used by engage() and forecasts. */
+export function battleOptions(g: GameState, attackers: Division[], defenders: Division[], provinceId: number, opt: EngageOptions = {}): BattleOptions {
+  const p = g.provinces[provinceId];
+  const attackerSide = attackers[0].side;
+  const rebelBonus = rebelPowerBonus(g);
+  const stubborn = attackerSide === 'crown' && hasPerk(g, 'stubborn') ? 1.1 : 1;
+  return {
+    terrain: p.terrain,
+    walls: opt.siege ? p.settlement.walls : 0,
+    ambush: !!opt.ambush,
+    ambushPower: attackerSide === 'rebel' ? 2.4 * (1 + 0.15 * (g.upgrades.ambush ?? 0)) : 2,
+    attackerBonus: attackerSide === 'rebel' ? rebelBonus : 1,
+    defenderBonus: attackerSide === 'rebel' ? 1 : rebelBonus * stubborn,
+    maxRounds: opt.maxRounds,
+    attackerName: sideName(attackers),
+    defenderName: sideName(defenders),
+  };
+}
+
 /** Fight a battle inside the game world and apply every consequence. */
 export function engage(g: GameState, attackers: Division[], defenders: Division[], provinceId: number, opt: EngageOptions = {}): BattleReport {
   const rng = rngOf(g);
   const p = g.provinces[provinceId];
   const attackerSide = attackers[0].side;
-  const rebelBonus = rebelPowerBonus(g);
   const leaderBand = band(g);
   const bandInvolved = !!leaderBand && [...attackers, ...defenders].some((d) => d.id === leaderBand.id);
   const rebelSide = attackerSide === 'rebel' ? attackers : defenders;
   const xpBefore = new Map(rebelSide.map((d) => [d.id, d.xp]));
-  const stubborn = attackerSide === 'crown' && hasPerk(g, 'stubborn') ? 1.1 : 1;
 
-  const res = fight(
-    attackers,
-    defenders,
-    {
-      terrain: p.terrain,
-      walls: opt.siege ? p.settlement.walls : 0,
-      ambush: !!opt.ambush,
-      ambushPower: attackerSide === 'rebel' ? 2.4 * (1 + 0.15 * (g.upgrades.ambush ?? 0)) : 2,
-      attackerBonus: attackerSide === 'rebel' ? rebelBonus : 1,
-      defenderBonus: attackerSide === 'rebel' ? 1 : rebelBonus * stubborn,
-      maxRounds: opt.maxRounds,
-      attackerName: sideName(attackers),
-      defenderName: sideName(defenders),
-    },
-    rng,
-  );
+  const res = fight(attackers, defenders, battleOptions(g, attackers, defenders, provinceId, opt), rng);
   // Drillmasters: rebels learn more from every fight.
   if (hasPerk(g, 'drillmasters')) for (const d of rebelSide) d.xp = Math.min(MAX_XP, d.xp + Math.max(0, d.xp - (xpBefore.get(d.id) ?? d.xp)) * 0.25);
+  for (const side of [res.attacker, res.defender])
+    for (const r of side.divisions) {
+      const d = [...attackers, ...defenders].find((x) => x.id === r.id);
+      if (d) (r.xpAfter = d.xp), (r.tierAfter = tierOf(d.xp));
+    }
   res.attacker.wounded = Math.max(0, res.attacker.wounded);
   res.defender.wounded = Math.max(0, res.defender.wounded);
 
@@ -116,7 +123,8 @@ export function engage(g: GameState, attackers: Division[], defenders: Division[
   for (const n of neighborsOf(provinceId)) g.provinces[n].sympathy = clamp(g.provinces[n].sympathy + shift * 0.4, 0, 100);
   p.ruralProsperity = Math.max(0.1, p.ruralProsperity - 0.03);
   if (opt.siege) p.settlement.prosperity = Math.max(0.1, p.settlement.prosperity - 0.05);
-  for (const d of rebelDivs) if (d.kind === 'rebelBand') d.loud = true;
+  // A battle gives a band away: everyone for miles knows where it is.
+  for (const d of rebelDivs) if (d.kind === 'rebelBand') (d.loud = true), (d.exposure = 100);
 
   log(g, `${report.title}: ${OUTCOME_LABEL[rebelOutcome]} for the rebellion.`, 'battle', report.id);
 
@@ -147,6 +155,8 @@ export function engage(g: GameState, attackers: Division[], defenders: Division[
   // Province changes hands?
   if (attackerSide === 'rebel' && opt.capture && attackerWon && divisionsIn(g, provinceId, 'crown').every((d) => d.soldiers === 0)) {
     for (const d of divisionsIn(g, provinceId, 'crown')) retreat(g, [d], provinceId);
+    // The victors march in.
+    for (const d of attackers) if (d.provinceId === provinceId) d.location = 'settlement';
     if (p.controller !== 'rebel') {
       p.controller = 'rebel';
       s.provincesTaken++;
@@ -155,8 +165,9 @@ export function engage(g: GameState, attackers: Division[], defenders: Division[
       log(g, `${p.settlement.name} and the province of ${p.name} now fly the rebel banner!`, 'good');
     }
   }
-  if (attackerSide === 'crown' && attackerWon && p.controller === 'rebel' && divisionsIn(g, provinceId, 'rebel').every((d) => d.soldiers === 0)) {
+  if (attackerSide === 'crown' && attackerWon && p.controller === 'rebel' && divisionsIn(g, provinceId, 'rebel').filter((d) => d.location === 'settlement').every((d) => d.soldiers === 0)) {
     p.controller = 'crown';
+    for (const d of attackers) if (d.provinceId === provinceId) d.location = 'settlement';
     p.sympathy = clamp(p.sympathy - 8, 0, 100);
     log(g, `The Crown has retaken ${p.name}.`, 'bad');
   }
@@ -186,6 +197,8 @@ export function retreat(g: GameState, divs: Division[], from: number): void {
       })
       .sort((a, b) => b.score - a.score);
     if (scored.length) d.provinceId = scored[0].q.id;
+    d.location = 'outskirts';
+    if (d.kind === 'rebelBand') d.exposure = Math.round((d.exposure ?? 0) * B.exposeCarryOnRetreat);
     if (d.side === 'crown') d.task = { type: 'return' };
   }
 }

@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type PointerEvent, type WheelEvent } from 'react';
 import { getGeometry, MAP_H, MAP_W } from '../../engine/world/geometry';
 import type { GameState } from '../../engine/types';
-import { activeBand, rebelBands } from '../../engine/util';
+import { activeBand, isExposed, rebelBands } from '../../engine/util';
 import { short } from '../format';
 
 interface Props {
@@ -179,7 +179,9 @@ export function KingdomMap({ game, selected, onSelect, showReach = true, showBan
             const r = leader ? 17 : 13;
             return (
               <g key={`b${bd.id}`} transform={`translate(${cx - 26 - sameBefore * 30} ${cy - 8})`} pointerEvents="none">
+                {isExposed(bd) && <circle r={r + 6} fill="none" stroke="var(--bad)" strokeWidth={3} opacity={0.9} />}
                 <circle r={r} fill="var(--rebel)" stroke={active && bands.length > 1 ? 'var(--accent)' : '#f3e6dc'} strokeWidth={active && bands.length > 1 ? 4 : 2.5} strokeDasharray={bd.stance === 'hidden' ? '4 3' : undefined} />
+                {bd.location === 'settlement' && <rect x={r - 6} y={-r - 2} width={9} height={9} fill="#ece6d8" stroke="#1a1d22" strokeWidth={1.5} />}
                 {leader ? (
                   <path d="M-6,9 L-6,-10 L8,-5 L-6,0" fill="none" stroke="#f3e6dc" strokeWidth={2.5} strokeLinejoin="round" />
                 ) : (

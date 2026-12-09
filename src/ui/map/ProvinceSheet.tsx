@@ -1,46 +1,72 @@
 import { useState } from 'react';
+import { B } from '../../engine/balance';
 import { provinceIncome } from '../../engine/economy';
+import { forecastRecruit } from '../../engine/forecast';
 import { blocked, isFreeMove, MAX_BANDS, type RebelAction } from '../../engine/rebellion';
-import { rebelRecruitable, rebelRecruitCost } from '../../engine/recruitment';
-import type { GameState } from '../../engine/types';
-import { activeBand, divisionsIn, hasPerk, isAdjacent, rebelBands, the } from '../../engine/util';
+import type { Division, GameState, Place } from '../../engine/types';
+import { activeBand, divisionsAt, hasPerk, isAdjacent, isExposed, rebelBands, the } from '../../engine/util';
 import { useGame } from '../../store/game';
-import { fmt, pct, short } from '../format';
+import { exposureStatus, fmt, pct, short } from '../format';
 import { DivisionRow } from '../panels/DivisionRow';
 
 const KIND: Record<string, string> = { village: 'Village', town: 'Town', city: 'City', capital: 'Capital' };
 
 export function ProvinceSheet({ game, id }: { game: GameState; id: number }) {
   const act = useGame((s) => s.act);
+  const ask = useGame((s) => s.ask);
   const select = useGame((s) => s.select);
   const [detach, setDetach] = useState(0);
   const p = game.provinces[id];
   const st = game.states[p.stateId];
   const b = activeBand(game)!;
   const myBandsHere = rebelBands(game).filter((d) => d.provinceId === id && d.id !== b.id);
-  const scouts = hasPerk(game, 'scouts');
-  const spotted = !!game.intel.sightings[b.id];
   const canSplit = hasPerk(game, 'hiddenNetwork') && rebelBands(game).length < MAX_BANDS;
-  const canGarrison = p.controller === 'rebel';
   const here = b.provinceId === id;
+  const inside = b.location === 'settlement';
   const adjacent = isAdjacent(b.provinceId, id);
-  const divs = divisionsIn(game, id).sort((a, c) => (a.side === c.side ? c.soldiers - a.soldiers : a.side === 'rebel' ? -1 : 1));
+  const exposed = isExposed(b);
+  const status = exposureStatus(game, b);
   const income = provinceIncome(p);
-  const marching = divisionsIn(game, id, 'crown').filter((d) => d.command !== 'garrison' && d.task.type !== 'home' && d.soldiers > 0);
-  const garrisonHere = divs.find((d) => d.kind === 'rebelGarrison' || (d.kind === 'rebelBand' && d.id !== b.id && d.id !== game.rebellion.bandId));
+  const sname = p.settlement.name;
+  const sort = (ds: Division[]) => ds.sort((a, c) => (a.side === c.side ? c.soldiers - a.soldiers : a.side === 'rebel' ? -1 : 1));
+  const at = (place: Place) => sort(divisionsAt(game, id, place));
+  const crownAt = (place: Place) => divisionsAt(game, id, place, 'crown').filter((d) => d.soldiers > 0);
+  const marching = crownAt('outskirts').filter((d) => d.command !== 'garrison' && d.task.type !== 'home');
+  const enemiesWithMe = here ? crownAt(b.location) : [];
+  const garrisonHere = divisionsAt(game, id, b.location, 'rebel').find((d) => d.kind === 'rebelGarrison' || (d.kind === 'rebelBand' && d.id !== b.id && d.id !== game.rebellion.bandId));
+  const menIn = (place: Place) => crownAt(place).reduce((a, d) => a + d.soldiers, 0);
 
-  const A = ({ a, title, sub, wide, hot }: { a: RebelAction; title: string; sub: string; wide?: boolean; hot?: boolean }) => {
+  /** An action button. `confirm` opens the estimate dialog instead of acting at once. */
+  const A = ({ a, title, sub, wide, hot, confirm }: { a: RebelAction; title: string; sub: string; wide?: boolean; hot?: boolean; confirm?: boolean }) => {
     const why = blocked(game, a);
     return (
-      <button className={`action${wide ? ' wide' : ''}${hot ? ' hot' : ''}`} disabled={!!why} onClick={() => act(a)}>
+      <button className={`action${wide ? ' wide' : ''}${hot ? ' hot' : ''}`} disabled={!!why} onClick={() => (confirm ? ask(a) : act(a))}>
         <b>{title}</b>
         <span>{why && why !== 'No actions left this week.' ? why : sub}</span>
       </button>
     );
   };
 
-  const recruits = rebelRecruitable(game, p);
-  const crownMen = divisionsIn(game, id, 'crown').reduce((a, d) => a + d.soldiers, 0);
+  const rf = forecastRecruit(game);
+  const settlementMen = menIn('settlement');
+  const outskirtsMen = menIn('outskirts');
+
+  const Place = ({ place }: { place: Place }) => {
+    const divs = at(place);
+    const mine = here && b.location === place;
+    return (
+      <>
+        <div className={`section-title row between${mine ? ' you-are-here' : ''}`}>
+          <span>{place === 'settlement' ? `Inside ${sname}${p.settlement.walls ? ` · walls ${p.settlement.walls}` : ''}` : 'Outskirts'}</span>
+          {mine && <span className="tiny">your band is here</span>}
+        </div>
+        {divs.length === 0 && <div className="small muted">Nobody under arms.</div>}
+        {divs.map((d) => (
+          <DivisionRow key={d.id} game={game} d={d} />
+        ))}
+      </>
+    );
+  };
 
   return (
     <div className="sheet">
@@ -50,7 +76,7 @@ export function ProvinceSheet({ game, id }: { game: GameState; id: number }) {
           <div className="grow">
             <h3 className="serif">{p.name}</h3>
             <div className="small muted">
-              {KIND[p.settlement.kind]} of {p.settlement.name} · {p.terrain}
+              {KIND[p.settlement.kind]} of {sname} · {p.terrain}
               {p.settlement.walls > 0 ? ` · walls ${p.settlement.walls}` : ''}
             </div>
             <div className="small muted">
@@ -94,23 +120,55 @@ export function ProvinceSheet({ game, id }: { game: GameState; id: number }) {
         {here && (
           <>
             <div className="section-title row between">
-              <span>{b.name} is here</span>
-              {scouts && <span className={spotted ? 'spotted' : 'unseen'}>{spotted ? 'Spotted by the Crown' : 'Unseen'}</span>}
+              <span>
+                {b.name} · {inside ? `inside ${sname}` : 'in the outskirts'}
+              </span>
+              <span className={status.cls}>{status.label}</span>
+            </div>
+            <div className="meter" title={`Exposure ${Math.round(b.exposure ?? 0)} / 100`}>
+              <i className={status.cls} style={{ width: `${b.exposure ?? 0}%` }} />
+              <b style={{ left: `${B.exposeThreshold}%` }} />
+            </div>
+            <div className="tiny muted" style={{ margin: '4px 0 10px' }}>
+              {status.hint}
+              {b.stance === 'hidden' ? ' Lying low this week.' : ''}
             </div>
             <div className="actions">
-              <A a={{ type: 'recruit' }} title="Recruit" sub={recruits > 0 ? `~${recruits} willing · ${rebelRecruitCost(game).toFixed(1)}c each` : 'No one willing'} />
+              <A a={{ type: 'recruit' }} title="Recruit" sub={rf.max > 0 ? `${rf.min}–${rf.max} may join · ${rf.costEach.toFixed(1)}c each` : 'No one willing'} confirm />
               <A a={{ type: 'agitate' }} title="Agitate" sub="Raise sympathy" />
-              {p.controller === 'crown' && <A a={{ type: 'raidCountryside' }} title="Raid outskirts" sub="Coin, but locals suffer" />}
-              {p.controller === 'crown' && <A a={{ type: 'raidSettlement' }} title={`Raid ${KIND[p.settlement.kind].toLowerCase()}`} sub="Surprise skirmish for loot" />}
-              {(p.controller === 'crown' || crownMen > 0) && <A a={{ type: 'attack' }} title={p.controller === 'crown' ? `Take ${p.settlement.name}` : 'Attack'} sub={crownMen ? `${fmt(crownMen)} defenders` : 'Undefended!'} hot={crownMen === 0} />}
-              {marching.map((d) => (
-                <A key={d.id} a={{ type: 'ambush', targetId: d.id }} title={`Ambush ${d.name}`} sub={`${fmt(d.soldiers)} men`} wide hot />
-              ))}
-              <A a={{ type: 'hide' }} title="Hide" sub="Harder to find" />
-              <A a={{ type: 'lieInWait' }} title="Lie in wait" sub="Ambush who comes" />
-              <A a={{ type: 'rest' }} title="Rest" sub="Heal, restore morale" wide />
+              {inside ? (
+                <A a={{ type: 'leaveSettlement' }} title={`Leave ${sname}`} sub="Back to the outskirts" />
+              ) : (
+                <A
+                  a={{ type: 'enterSettlement' }}
+                  title={p.controller === 'rebel' ? `Enter ${sname}` : `Sneak into ${sname}`}
+                  sub={p.controller === 'rebel' ? 'Your own walls' : `${fmt(settlementMen)} on watch`}
+                  confirm={p.controller === 'crown'}
+                />
+              )}
+              {p.controller === 'crown' && !inside && <A a={{ type: 'raidCountryside' }} title="Raid outskirts" sub={outskirtsMen ? `${fmt(outskirtsMen)} soldiers about` : 'Coin, but locals suffer'} confirm />}
+              {p.controller === 'crown' && <A a={{ type: 'raidSettlement' }} title={`Raid ${KIND[p.settlement.kind].toLowerCase()}`} sub={settlementMen ? `${fmt(settlementMen)} defenders` : 'Undefended'} confirm />}
+              {p.controller === 'crown' && (
+                <A
+                  a={{ type: 'attack' }}
+                  title={inside ? `Rise in ${sname}` : `Assault ${sname}`}
+                  sub={settlementMen ? `${fmt(settlementMen)} defenders${!inside && p.settlement.walls ? ' behind walls' : ''}` : 'Undefended!'}
+                  hot={settlementMen === 0}
+                  confirm={settlementMen > 0}
+                />
+              )}
+              {enemiesWithMe.map((d) =>
+                exposed ? (
+                  <A key={d.id} a={{ type: 'attack', targetId: d.id }} title={`Attack ${d.name}`} sub={`${fmt(d.soldiers)} men · open battle`} wide confirm />
+                ) : (
+                  <A key={d.id} a={{ type: 'ambush', targetId: d.id }} title={`Ambush ${d.name}`} sub={`${fmt(d.soldiers)} men`} wide hot confirm />
+                ),
+              )}
+              <A a={{ type: 'hide' }} title="Lie low" sub="Exposure falls faster" />
+              {!inside && <A a={{ type: 'lieInWait' }} title="Lie in wait" sub="Ambush who comes" />}
+              <A a={{ type: 'rest' }} title="Rest" sub="Heal, restore morale" wide={inside} />
             </div>
-            {(canGarrison || canSplit) && b.soldiers > 1 && (
+            {b.soldiers > 1 && ((p.controller === 'rebel' && inside) || canSplit) && (
               <>
                 <div className="section-title">Split off men (free)</div>
                 <div className="row">
@@ -118,7 +176,7 @@ export function ProvinceSheet({ game, id }: { game: GameState; id: number }) {
                   <b style={{ minWidth: 40, textAlign: 'right' }}>{detach}</b>
                 </div>
                 <div className="actions" style={{ marginTop: 8 }}>
-                  {canGarrison && (
+                  {p.controller === 'rebel' && inside && (
                     <button className="btn" disabled={!!blocked(game, { type: 'detach', count: detach })} onClick={() => (act({ type: 'detach', count: detach }), setDetach(0))}>
                       Leave as garrison
                     </button>
@@ -131,6 +189,7 @@ export function ProvinceSheet({ game, id }: { game: GameState; id: number }) {
                 </div>
               </>
             )}
+            {p.controller === 'rebel' && !inside && <div className="tiny muted" style={{ marginTop: 6 }}>Enter {sname} to leave a garrison there.</div>}
             {garrisonHere && (
               <button className="btn block" style={{ marginTop: 8 }} onClick={() => act({ type: 'absorb', divisionId: garrisonHere.id })}>
                 Absorb {garrisonHere.name} into {the(b.name)}
@@ -145,17 +204,14 @@ export function ProvinceSheet({ game, id }: { game: GameState; id: number }) {
             <div className="actions">
               <A a={{ type: 'move', to: id }} title="March here" sub={isFreeMove(game, { type: 'move', to: id }) ? 'Free: Forced March' : `Move ${the(b.name)}`} wide={!marching.length} />
               {marching.map((d) => (
-                <A key={d.id} a={{ type: 'ambush', targetId: d.id }} title={`Ambush ${d.name}`} sub={`${fmt(d.soldiers)} men`} hot />
+                <A key={d.id} a={{ type: 'ambush', targetId: d.id }} title={`Ambush ${d.name}`} sub={`${fmt(d.soldiers)} men`} hot confirm />
               ))}
             </div>
           </>
         )}
 
-        <div className="section-title">Forces ({divs.length})</div>
-        {divs.length === 0 && <div className="small muted">No forces here.</div>}
-        {divs.map((d) => (
-          <DivisionRow key={d.id} game={game} d={d} />
-        ))}
+        <Place place="outskirts" />
+        <Place place="settlement" />
       </div>
     </div>
   );

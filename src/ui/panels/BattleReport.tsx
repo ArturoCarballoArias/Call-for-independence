@@ -22,6 +22,11 @@ function SideBox({ s, label }: { s: SideReport; label: string }) {
           <div className="muted">
             {fmt(d.before)} → {fmt(d.after)} · {d.tierBefore === d.tierAfter ? d.tierAfter : `${d.tierBefore} → ${d.tierAfter}`}
           </div>
+          {d.xpAfter !== undefined && (
+            <div className="xp-gain">
+              +{Math.max(0, Math.round(d.xpAfter - d.xpBefore))} XP{d.tierBefore !== d.tierAfter ? ` · promoted to ${d.tierAfter}` : ''}
+            </div>
+          )}
         </div>
       ))}
     </div>

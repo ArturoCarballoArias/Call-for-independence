@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { endTurn, migrate, newGame } from '../src/engine/game';
+import { endTurn, migrate, newGame, SAVE_VERSION } from '../src/engine/game';
 import { checkLevelUp, choosePerk, PERKS, renownForLevel } from '../src/engine/perks';
 import { blocked, perform } from '../src/engine/rebellion';
 import { renownLevel } from '../src/engine/recruitment';
@@ -117,7 +117,7 @@ describe('perks', () => {
     perform(g, { type: 'split', count: 15 });
     const second = activeBand(g)!;
     g.kingdom.alert = 50;
-    second.loud = true;
+    second.exposure = 100; // exposed: the Crown knows where it is
     endTurn(g);
     const hunters = g.divisions.filter((d) => d.task.type === 'hunt' && d.task.bandId === second.id);
     expect(hunters.length).toBeGreaterThan(0);
@@ -136,7 +136,7 @@ describe('save migration', () => {
     old.intel = { knownProvinceId: 10, knownAge: 1 };
     old.rebellion.renown = 200;
     const m = migrate(old)!;
-    expect(m.version).toBe(2);
+    expect(m.version).toBe(SAVE_VERSION);
     expect(m.rebellion.activeBandId).toBe(m.rebellion.bandId);
     expect(m.rebellion.level).toBe(2);
     expect(m.intel.sightings[m.rebellion.bandId]).toEqual({ provinceId: 10, age: 1 });

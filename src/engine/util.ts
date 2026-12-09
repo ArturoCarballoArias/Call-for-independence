@@ -1,5 +1,6 @@
 import { getGeometry } from './world/geometry';
-import type { Division, GameState, LogEntry, Province } from './types';
+import type { Division, GameState, LogEntry, Place, Province } from './types';
+import { B } from './balance';
 import { Rng } from './rng';
 
 export const rngOf = (g: GameState) => new Rng(g);
@@ -41,6 +42,20 @@ export function province(g: GameState, id: number): Province {
 
 export function divisionsIn(g: GameState, provinceId: number, side?: 'crown' | 'rebel'): Division[] {
   return g.divisions.filter((d) => d.provinceId === provinceId && (!side || d.side === side) && d.soldiers + d.wounded > 0);
+}
+
+/** Divisions in one place of a province: its outskirts or inside its settlement. */
+export function divisionsAt(g: GameState, provinceId: number, location: Place, side?: 'crown' | 'rebel'): Division[] {
+  return divisionsIn(g, provinceId, side).filter((d) => d.location === location);
+}
+
+/** A band whose exposure has reached the threshold: the Crown knows where it is. */
+export function isExposed(d: Division): boolean {
+  return (d.exposure ?? 0) >= B.exposeThreshold;
+}
+
+export function addExposure(d: Division, amount: number): void {
+  d.exposure = clamp((d.exposure ?? 0) + amount, 0, 100);
 }
 
 /** The leader's band. */

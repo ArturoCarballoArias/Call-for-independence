@@ -20,13 +20,20 @@ export function renownLevel(renown: number): number {
   return Math.floor(Math.sqrt(Math.max(0, renown) / 40));
 }
 
-/** Recruit from the local population into a rebel division. Returns the number raised. */
-export function recruitRebels(g: GameState, div: Division, p: Province, maxCount = Infinity): number {
+/** Rebel recruiting turns out between these shares of the expected number. */
+export const RECRUIT_ROLL = { min: 0.6, max: 1.2 } as const;
+
+/**
+ * Recruit from the local population into a rebel division. Returns the number raised.
+ * `roll` scales how many answer the call (see RECRUIT_ROLL); `maxCount` is the most the player asked for.
+ */
+export function recruitRebels(g: GameState, div: Division, p: Province, maxCount = Infinity, roll = 1): number {
   const cost = rebelRecruitCost(g);
   const affordable = Math.floor(g.rebellion.coin / cost);
-  const n = Math.min(rebelRecruitable(g, p), affordable, maxCount);
+  const n = Math.min(Math.floor(rebelRecruitable(g, p) * roll), affordable, maxCount);
   if (n <= 0) return 0;
-  const taken = takePop(p, n);
+  // A band inside the walls recruits from the townsfolk first.
+  const taken = takePop(p, n, div.location === 'settlement');
   addSoldiers(div, taken);
   g.rebellion.coin -= taken * cost;
   p.rebelFatigue = Math.min(0.95, p.rebelFatigue + B.fatiguePerRecruit);

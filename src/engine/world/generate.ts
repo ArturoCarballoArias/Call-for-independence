@@ -176,8 +176,9 @@ export function createWorld(seed = WORLD_SEED): World {
 
   const divisions: Division[] = [];
   let nextId = 1;
-  const add = (d: Omit<Division, 'id' | 'wounded' | 'morale' | 'targetStrength' | 'task' | 'provinceId'> & { provinceId?: number }) => {
-    divisions.push({ ...d, id: nextId++, wounded: 0, morale: 80, targetStrength: d.soldiers, task: { type: 'home' }, provinceId: d.provinceId ?? d.homeProvinceId });
+  // Every Crown unit starts at home, quartered inside its settlement.
+  const add = (d: Omit<Division, 'id' | 'wounded' | 'morale' | 'targetStrength' | 'task' | 'provinceId' | 'location'> & { provinceId?: number }) => {
+    divisions.push({ ...d, id: nextId++, wounded: 0, morale: 80, targetStrength: d.soldiers, task: { type: 'home' }, provinceId: d.provinceId ?? d.homeProvinceId, location: 'settlement' });
   };
 
   // Garrisons, scaled by the settlement's power.

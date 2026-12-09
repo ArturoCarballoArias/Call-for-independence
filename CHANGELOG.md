@@ -2,6 +2,40 @@
 
 Each commit on `main` is a version, numbered 1.0.x. Newest first.
 
+## 1.0.5: Settlements and outskirts, estimates, exposure, choosing how to answer an attack
+
+_Work in progress on branch `claude/game-markdown-mechanics-uwwo8u`: this entry is updated in place until the changes
+are approved._
+
+- **Outskirts and settlement.** Each province now has two places. Bands march into the outskirts. Going into or out of
+  the settlement costs an action. You can walk into your own towns; a hidden band can try to **sneak into** a Crown
+  town (the estimate shows the chance the watch spots you). From inside you can raid the richer stores (×1.5 loot) or
+  **rise up** against the garrison by surprise, with no walls to help it. Assaulting from outside means fighting
+  whoever is inside, behind the walls. Crown units start inside their settlements; marching armies camp in the outskirts.
+- **Estimates before acting.** Recruit, raids, assaults, open attacks, ambushes and sneaking in open a dialog first, and
+  you can cancel. Recruiting now raises a random number within a range (60–120% of the expected); the dialog shows the
+  range and cost, and a slider to take fewer. Battles show both sides' men and quality, the chance to win or lose and the
+  likely losses (200 simulated battles, which never change the game).
+- **Exposure.** Each band has an exposure meter, always shown: Hidden, Noticed, Exposed. Recruiting, agitating and above
+  all raiding and fighting fill it; it falls each week, faster while lying low ("Hide" is now **Lie low**) and in
+  friendly provinces. Marching to another province keeps only 30% of it. An exposed band is known to the Crown and
+  cannot ambush.
+- **No automatic battles.** Sharing a place with Crown troops no longer means a fight. While hidden you can ambush any
+  unit in the same place, or a marching army next door. The Crown attacks a band only once it is exposed or found by
+  hunters. A strong garrison may **sally out** against an exposed band in its outskirts, leaving its town weakly held
+  for a week.
+- **Answering an attack.** After End week, each attack on a band shows a dialog: **Fight** (with an estimate) or
+  **Retreat**, leaving a rearguard of as many men as you choose. The dialog shows the chance the retreat fails, which
+  falls with a bigger rearguard, rough ground and friendly locals. If it fails, the whole band must fight. Rearguard
+  survivors rejoin the band. A garrison in the settlement fights in the rearguard too.
+- **Division details.** Tap any division: men, wounded, how many wounded return or may die next week, what resting would
+  heal, wages, morale, XP to the next tier and, for bands, visibility. Crown divisions show only what scouts can see.
+- **Experience in battle reports.** Every division on both sides shows the XP it gained and any promotion. Losers learn
+  too (a little more than before), including units left with only wounded.
+- Map: a red ring marks an exposed band, a small square a band inside a settlement.
+- Save format version 3. Older saves are converted automatically.
+- Balance (bot, first run): still no wins; median survival rose from ~31 to ~51 weeks, because bands can now retreat.
+
 ## 1.0.4: Fix for a white screen on some phones
 
 - The build now targets older browsers too (iOS Safari 14+, Android Chrome 87+). Before, it required recent ones.

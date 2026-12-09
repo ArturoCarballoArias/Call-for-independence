@@ -1,0 +1,81 @@
+import { useMemo, useState } from 'react';
+import { forecastStand } from '../../engine/forecast';
+import { pendingForces, retreatOdds } from '../../engine/plans';
+import type { GameState, PendingAttack } from '../../engine/types';
+import { useGame } from '../../store/game';
+import { fmt, pct } from '../format';
+import { ForecastBox } from './Confirm';
+
+/** A Crown army is attacking one of your bands: stand and fight, or slip away behind a rearguard. */
+export function IncomingAttack({ game, pa }: { game: GameState; pa: PendingAttack }) {
+  const answer = useGame((s) => s.answer);
+  const f = pendingForces(game, pa);
+  const [rear, setRear] = useState(() => (f ? Math.floor(f.band.soldiers * 0.2) : 0));
+  const stand = useMemo(() => forecastStand(game, pa), [game, pa]);
+  if (!f) {
+    return (
+      <div className="backdrop">
+        <div className="modal">
+          <div className="scroll">
+            <div className="outcome serif even">The threat has passed</div>
+          </div>
+          <div className="foot">
+            <button className="btn primary block" onClick={() => answer(pa.id, { type: 'fight' })}>
+              Continue
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  const p = game.provinces[pa.provinceId];
+  const b = f.band;
+  const n = Math.min(rear, b.soldiers);
+  const fail = retreatOdds(game, pa, n);
+  const crownName = f.attackers.length === 1 ? f.attackers[0].name : `${f.attackers[0].name} and ${f.attackers.length - 1} more`;
+  const place = pa.location === 'settlement' ? `inside ${p.settlement.name}` : `in the outskirts of ${p.name}`;
+  const more = game.pendingAttacks.length - 1;
+
+  return (
+    <div className="backdrop">
+      <div className="modal">
+        <div className="scroll">
+          <div className="tiny muted" style={{ textAlign: 'center', textTransform: 'uppercase', letterSpacing: 1 }}>
+            Week {game.turn} · {p.name}
+            {more > 0 ? ` · ${more} more attack${more > 1 ? 's' : ''} after this` : ''}
+          </div>
+          <div className="outcome serif bad">You are attacked</div>
+          <div className="small muted" style={{ textAlign: 'center' }}>
+            {crownName} {pa.sally ? `sallied out of ${p.settlement.name} to attack` : f.attackers.length > 1 ? 'are attacking' : 'is attacking'} {b.name} {place}.
+          </div>
+
+          <div className="section-title">If you stand and fight</div>
+          {stand ? <ForecastBox f={stand} rebelsAttack={false} rebelName={f.garrisons.length ? `${b.name} and garrison` : b.name} crownName={crownName} /> : <div className="small muted">You have no fighting men.</div>}
+          {pa.siege && <div className="tiny muted" style={{ marginTop: 6 }}>You defend from behind the walls of {p.settlement.name}.</div>}
+
+          <div className="section-title">If you retreat</div>
+          <div className="small muted">
+            Leave men behind to hold them off while the rest slip away to a neighbouring province.
+            {f.garrisons.length ? ' Your garrison fights in the rearguard too.' : ''} Survivors of the rearguard catch up later.
+          </div>
+          <div className="row" style={{ marginTop: 8 }}>
+            <span className="small muted">Rearguard</span>
+            <input type="range" min={0} max={Math.max(0, b.soldiers)} value={n} onChange={(e) => setRear(+e.target.value)} className="grow" />
+            <b style={{ minWidth: 40, textAlign: 'right' }}>{fmt(n)}</b>
+          </div>
+          <div className="loss-line">
+            Chance the retreat fails and you must fight anyway <b style={{ color: fail > 0.4 ? 'var(--bad)' : undefined }}>{pct(fail)}</b>
+          </div>
+        </div>
+        <div className="foot">
+          <button className="btn grow" onClick={() => answer(pa.id, { type: 'retreat', rearguard: n })}>
+            Retreat
+          </button>
+          <button className="btn primary grow" onClick={() => answer(pa.id, { type: 'fight' })}>
+            Fight
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

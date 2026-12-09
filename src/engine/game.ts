@@ -9,7 +9,7 @@ import { createWorld } from './world/generate';
 import { REBEL_BAND_NAMES, REBEL_LEADERS } from './world/names';
 import { cleanup, endRun } from './war';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 /** Start a new rebellion in the chosen province. */
 export function newGame(startProvinceId: number, upgrades: UpgradeLevels, seed: number): GameState {
@@ -41,6 +41,8 @@ export function newGame(startProvinceId: number, upgrades: UpgradeLevels, seed: 
       stats: { turnsSurvived: 0, battlesFought: 0, battlesWon: 0, enemiesKilled: 0, provincesTaken: 0, maxProvinces: 0, recruited: 0, maxSoldiers: 0 },
     },
     intel: { sightings: {} },
+    pendingAttacks: [],
+    nextAttackId: 1,
     battles: [],
     log: [],
     upgrades: { ...upgrades },
@@ -60,6 +62,7 @@ export function newGame(startProvinceId: number, upgrades: UpgradeLevels, seed: 
     stateId: null,
     homeProvinceId: startProvinceId,
     provinceId: startProvinceId,
+    location: 'outskirts',
     soldiers: men,
     wounded: 0,
     xp: 40 + 60 * (upgrades.startXp ?? 0),
@@ -68,6 +71,7 @@ export function newGame(startProvinceId: number, upgrades: UpgradeLevels, seed: 
     task: { type: 'home' },
     stance: 'none',
     loud: false,
+    exposure: 0,
   });
   g.rebellion.bandId = id;
   g.rebellion.activeBandId = id;
@@ -77,9 +81,12 @@ export function newGame(startProvinceId: number, upgrades: UpgradeLevels, seed: 
   return g;
 }
 
-/** Advance one week: the Crown moves, money changes hands, wounds heal. */
+/**
+ * Advance one week: the Crown moves, money changes hands, wounds heal.
+ * Does nothing while a Crown attack is waiting for an answer (see resolveAttack).
+ */
 export function endTurn(g: GameState): void {
-  if (g.status !== 'playing') return;
+  if (g.status !== 'playing' || g.pendingAttacks.length) return;
   crownTurn(g);
   if (g.status === 'playing') {
     runEconomy(g);
@@ -109,6 +116,11 @@ export function endTurn(g: GameState): void {
   r.actionsLeft = r.actionsPerTurn;
   r.freeMoveUsed = false;
   for (const d of rebelBands(g)) {
+    // Talk dies down, faster for a band lying low among friends. A band under attack stays in plain sight.
+    if (!g.pendingAttacks.some((a) => a.bandId === d.id)) {
+      const decay = (d.stance === 'hidden' ? B.exposeDecayLow : B.exposeDecay) * (1 + g.provinces[d.provinceId].sympathy / 100);
+      d.exposure = Math.max(0, Math.round((d.exposure ?? 0) - decay));
+    }
     d.stance = 'none';
     d.loud = false;
   }
@@ -148,6 +160,18 @@ export function migrate(raw: unknown): GameState | null {
     g.intel = { sightings: g.intel?.knownProvinceId != null ? { [r.bandId]: { provinceId: g.intel.knownProvinceId, age: g.intel.knownAge ?? 0 } } : {} };
     for (const d of g.divisions) if (d.task?.type === 'hunt') d.task.bandId = r.bandId;
     g.version = 2;
+  }
+  if (g.version === 2) {
+    // 1.0.5: settlements and outskirts, exposure, attacks the player answers.
+    for (const d of g.divisions) {
+      const atHome = d.side === 'crown' && d.task?.type === 'home' && d.provinceId === d.homeProvinceId;
+      d.location = atHome || d.kind === 'rebelGarrison' ? 'settlement' : 'outskirts';
+      if (d.kind === 'rebelBand') d.exposure = g.intel?.sightings?.[d.id] ? 70 : 0;
+    }
+    for (const b of g.battles ?? []) for (const s of [b.attacker, b.defender]) for (const x of s.divisions) (x.xpBefore ??= 0), (x.xpAfter ??= x.xpBefore);
+    g.pendingAttacks = [];
+    g.nextAttackId = 1;
+    g.version = 3;
   }
   return g.version === SAVE_VERSION ? (g as GameState) : null;
 }

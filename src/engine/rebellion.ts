@@ -1,26 +1,34 @@
 import { B } from './balance';
-import { rebelRecruitable, recruitRebels, transferSoldiers } from './recruitment';
+import { blendXp } from './experience';
+import { battlePlan, pendingForces, retreatOdds, sneakChance } from './plans';
+import { rebelRecruitable, recruitRebels, RECRUIT_ROLL, transferSoldiers } from './recruitment';
 import type { Division, GameState } from './types';
-import { activeBand, addAlert, clamp, divisionsIn, fmt, hasPerk, isAdjacent, log, neighborsOf, rebelBands, rngOf, the, The } from './util';
+import { activeBand, addAlert, addExposure, clamp, divisionsAt, divisionsIn, fmt, hasPerk, isAdjacent, isExposed, log, neighborsOf, rebelBands, rngOf, the, The } from './util';
 import { checkLevelUp } from './perks';
 import type { Rng } from './rng';
 import { engage, retreat } from './war';
 
 export type RebelAction =
   | { type: 'move'; to: number }
-  | { type: 'recruit' }
+  /** `max`: the most men the player is willing to pay for (default: as many as answer). */
+  | { type: 'recruit'; max?: number }
   | { type: 'agitate' }
   | { type: 'raidCountryside' }
   | { type: 'raidSettlement' }
-  | { type: 'attack' }
+  /** Without a target: take the settlement (or clear the band's place in a rebel province). With one: attack that unit openly. */
+  | { type: 'attack'; targetId?: number }
   | { type: 'ambush'; targetId: number }
   | { type: 'hide' }
   | { type: 'lieInWait' }
   | { type: 'rest' }
+  | { type: 'enterSettlement' }
+  | { type: 'leaveSettlement' }
   | { type: 'detach'; count: number }
   | { type: 'absorb'; divisionId: number }
   | { type: 'command'; bandId: number }
   | { type: 'split'; count: number };
+
+export type AttackChoice = { type: 'fight' } | { type: 'retreat'; rearguard: number };
 
 export interface ActionResult {
   ok: boolean;
@@ -38,47 +46,72 @@ export function isFreeMove(g: GameState, a: RebelAction): boolean {
   return a.type === 'move' && hasPerk(g, 'forcedMarch') && !g.rebellion.freeMoveUsed;
 }
 
+const crownAt = (g: GameState, pid: number, place: Division['location']) => divisionsAt(g, pid, place, 'crown').filter((d) => d.soldiers > 0);
+
 /** Why an action is not possible right now (null if it is). */
 export function blocked(g: GameState, a: RebelAction): string | null {
   if (g.status !== 'playing') return 'The rebellion is over.';
+  if (g.pendingAttacks.length) return 'Answer the attack first.';
   if (g.rebellion.perkChoices) return 'Choose a perk first.';
   const b = activeBand(g);
   if (!b) return 'No band.';
   if (!FREE.includes(a.type) && !isFreeMove(g, a) && g.rebellion.actionsLeft <= 0) return 'No actions left this week.';
   const p = g.provinces[b.provinceId];
   const needMen = () => (b.soldiers <= 0 ? 'Your band has no fighting men.' : null);
+  const outside = () => (b.location === 'settlement' ? 'Leave the settlement first.' : null);
   switch (a.type) {
     case 'move':
-      return isAdjacent(b.provinceId, a.to) ? null : 'Too far: you can only move to a neighbouring province.';
+      if (!isAdjacent(b.provinceId, a.to)) return 'Too far: you can only move to a neighbouring province.';
+      return outside();
     case 'recruit':
       if (rebelRecruitable(g, p) <= 0) return 'Nobody here is willing to join.';
+      if (a.max !== undefined && a.max < 1) return 'Choose how many men to take.';
       return g.rebellion.coin < 3 ? 'Not enough coin.' : null;
     case 'agitate':
       return null;
     case 'raidCountryside':
-      return p.controller === 'rebel' ? 'You will not plunder your own people.' : needMen();
+      return p.controller === 'rebel' ? 'You will not plunder your own people.' : (outside() ?? needMen());
     case 'raidSettlement':
       return p.controller === 'rebel' ? 'You hold this settlement.' : needMen();
-    case 'attack':
-      return p.controller === 'rebel' && !divisionsIn(g, p.id, 'crown').some((d) => d.soldiers > 0) ? 'No enemy here.' : needMen();
-    case 'ambush': {
-      const t = g.divisions.find((d) => d.id === a.targetId);
-      if (!t || t.side !== 'crown') return 'Target not found.';
-      if (t.command === 'garrison' || t.task.type === 'home') return 'Only marching armies can be ambushed.';
-      if (t.provinceId !== b.provinceId && !isAdjacent(t.provinceId, b.provinceId)) return 'Target is too far away.';
+    case 'attack': {
+      if (a.targetId !== undefined) {
+        const t = g.divisions.find((d) => d.id === a.targetId);
+        if (!t || t.side !== 'crown' || t.soldiers <= 0) return 'Target not found.';
+        if (t.provinceId !== b.provinceId || t.location !== b.location) return 'They are not where your band is.';
+        return needMen();
+      }
+      if (p.controller === 'rebel' && !crownAt(g, p.id, b.location).length) return 'No enemy here.';
       return needMen();
     }
+    case 'ambush': {
+      const t = g.divisions.find((d) => d.id === a.targetId);
+      if (!t || t.side !== 'crown' || t.soldiers <= 0) return 'Target not found.';
+      if (isExposed(b)) return 'Your band is exposed: nobody will be surprised.';
+      if (t.provinceId === b.provinceId) return t.location === b.location ? needMen() : t.location === 'settlement' ? 'They are inside the walls.' : 'They are outside the walls.';
+      if (!isAdjacent(t.provinceId, b.provinceId)) return 'Target is too far away.';
+      if (t.command === 'garrison' || t.task.type === 'home' || t.location !== 'outskirts') return 'Only marching armies can be reached in a neighbouring province.';
+      return outside() ?? needMen();
+    }
     case 'hide':
-    case 'lieInWait':
     case 'rest':
-      return a.type === 'lieInWait' ? needMen() : null;
+      return null;
+    case 'lieInWait':
+      return outside() ?? needMen();
+    case 'enterSettlement':
+      if (b.location === 'settlement') return 'Already inside.';
+      if (p.controller === 'crown' && isExposed(b)) return 'You are exposed: the gates are watched.';
+      return null;
+    case 'leaveSettlement':
+      return b.location === 'outskirts' ? 'Already outside.' : null;
     case 'detach':
       if (p.controller !== 'rebel') return 'You can only garrison a province you hold.';
+      if (b.location !== 'settlement') return 'Enter the settlement to leave a garrison.';
       return a.count >= 1 && a.count < b.soldiers ? null : 'Invalid number of men.';
     case 'absorb': {
       const t = g.divisions.find((d) => d.id === a.divisionId);
       if (t && t.id === g.rebellion.bandId) return "The leader's band cannot be absorbed.";
-      return t && t.side === 'rebel' && t.provinceId === b.provinceId && t.id !== b.id ? null : 'No such unit here.';
+      if (!t || t.side !== 'rebel' || t.provinceId !== b.provinceId || t.id === b.id) return 'No such unit here.';
+      return t.location === b.location ? null : t.location === 'settlement' ? 'Enter the settlement first.' : 'Leave the settlement first.';
     }
     case 'command': {
       const t = g.divisions.find((d) => d.id === a.bandId);
@@ -89,10 +122,6 @@ export function blocked(g: GameState, a: RebelAction): string | null {
       if (rebelBands(g).length >= MAX_BANDS) return `At most ${MAX_BANDS} bands.`;
       return a.count >= 10 && a.count <= b.soldiers - 10 ? null : 'Each band needs at least 10 men.';
   }
-}
-
-function crownDefenders(g: GameState, pid: number): Division[] {
-  return divisionsIn(g, pid, 'crown').filter((d) => d.soldiers > 0);
 }
 
 export function perform(g: GameState, a: RebelAction): ActionResult {
@@ -109,6 +138,8 @@ export function perform(g: GameState, a: RebelAction): ActionResult {
   return res;
 }
 
+const beaten = (o: string) => ['repulsed', 'defeat', 'rout'].includes(o);
+
 function act(g: GameState, a: RebelAction, b: Division, rng: Rng): ActionResult {
   const r = g.rebellion;
   const p = g.provinces[b.provinceId];
@@ -123,14 +154,17 @@ function act(g: GameState, a: RebelAction, b: Division, rng: Rng): ActionResult 
   switch (a.type) {
     case 'move': {
       b.provinceId = a.to;
+      b.location = 'outskirts';
+      b.exposure = Math.round((b.exposure ?? 0) * B.exposeCarryOnMove);
       const q = g.provinces[a.to];
       const msg = `${The(b.name)} marched to ${q.name}.`;
       log(g, msg);
       return { ok: true, message: msg };
     }
     case 'recruit': {
-      const n = recruitRebels(g, b, p);
+      const n = recruitRebels(g, b, p, a.max ?? Infinity, rng.range(RECRUIT_ROLL.min, RECRUIT_ROLL.max));
       addAlert(g, p.controller === 'rebel' ? B.alertRecruit / 2 : B.alertRecruit);
+      addExposure(b, B.exposeRecruit);
       if (rng.chance(0.35)) b.loud = true;
       const msg = n > 0 ? `${n} men from ${p.name} took up arms.` : 'No one answered the call.';
       log(g, msg, n > 0 ? 'good' : 'info');
@@ -142,36 +176,48 @@ function act(g: GameState, a: RebelAction, b: Division, rng: Rng): ActionResult 
       const spread = hasPerk(g, 'firebrand') ? 0.5 : 0.15;
       for (const n of neighborsOf(p.id)) g.provinces[n].sympathy = clamp(g.provinces[n].sympathy + gain * spread, 0, 100);
       addAlert(g, B.alertAgitate);
+      addExposure(b, B.exposeAgitate);
       r.renown += 2;
       const msg = `Your words spread through ${p.name}. Sympathy +${gain.toFixed(1)}.`;
       log(g, msg, 'good');
       return { ok: true, message: msg };
     }
     case 'raidCountryside': {
+      b.loud = true;
+      addAlert(g, B.alertRaid);
+      addExposure(b, B.exposeRaidOutskirts);
+      let battleId: number | undefined;
+      const plan = battlePlan(g, b, a);
+      if (plan) {
+        const rep = engage(g, plan.attackers, plan.defenders, plan.provinceId, plan.opt);
+        battleId = rep.id;
+        if (beaten(rep.outcome)) return { ok: true, message: `The raid on the farms of ${p.name} was beaten off.`, battleId };
+      }
       const got = loot(p.ruralPop * p.ruralProsperity * 0.025);
       const slain = Math.floor(p.ruralPop * 0.002);
       p.ruralPop -= slain;
       g.dead += slain;
       p.ruralProsperity = Math.max(0.1, p.ruralProsperity - 0.1);
       p.sympathy = clamp(p.sympathy - (foragers ? 3 : 7), 0, 100);
-      addAlert(g, B.alertRaid);
-      b.loud = true;
       r.renown += 3;
       const msg = `Raided the farms of ${p.name} for ${fmt(got)} coin. The locals will not forget it.`;
       log(g, msg, 'good');
-      return { ok: true, message: msg };
+      return { ok: true, message: msg, battleId };
     }
     case 'raidSettlement': {
-      const defenders = crownDefenders(g, p.id).filter((d) => d.command === 'garrison');
+      const inside = b.location === 'settlement';
       b.loud = true;
       addAlert(g, B.alertRaid);
+      addExposure(b, B.exposeRaidSettlement);
       let battleId: number | undefined;
-      if (defenders.length) {
-        const rep = engage(g, [b], defenders, p.id, { ambush: true, maxRounds: 3, title: `Raid on ${p.settlement.name}` });
+      const plan = battlePlan(g, b, a);
+      if (plan) {
+        const rep = engage(g, plan.attackers, plan.defenders, plan.provinceId, plan.opt);
         battleId = rep.id;
-        if (['repulsed', 'defeat', 'rout'].includes(rep.outcome)) return { ok: true, message: `The raid on ${p.settlement.name} was beaten off.`, battleId };
+        if (beaten(rep.outcome)) return { ok: true, message: `The raid on ${p.settlement.name} was beaten off.`, battleId };
       }
-      const got = loot(p.settlement.pop * p.settlement.prosperity * 0.04);
+      // From inside the walls the raiders reach the merchants' stores, not just the market stalls.
+      const got = loot(p.settlement.pop * p.settlement.prosperity * 0.04 * (inside ? 1.5 : 1));
       p.settlement.prosperity = Math.max(0.1, p.settlement.prosperity - 0.08);
       p.sympathy = clamp(p.sympathy - (foragers ? 2 : 4), 0, 100);
       r.renown += 5;
@@ -180,12 +226,14 @@ function act(g: GameState, a: RebelAction, b: Division, rng: Rng): ActionResult 
       return { ok: true, message: msg, battleId };
     }
     case 'attack': {
-      const defenders = crownDefenders(g, p.id);
+      const plan = battlePlan(g, b, a);
       addAlert(g, B.alertAttack);
       b.loud = true;
-      if (!defenders.length) {
+      b.exposure = 100;
+      if (!plan) {
         if (p.controller !== 'rebel') {
           p.controller = 'rebel';
+          b.location = 'settlement';
           r.stats.provincesTaken++;
           r.renown += 20;
           addAlert(g, B.alertProvinceTaken);
@@ -193,28 +241,29 @@ function act(g: GameState, a: RebelAction, b: Division, rng: Rng): ActionResult 
         }
         return { ok: true, message: `${p.name} taken without a fight.` };
       }
-      const siege = p.settlement.walls > 0 && defenders.some((d) => d.command === 'garrison');
-      const rep = engage(g, [b], defenders, p.id, { siege, capture: true, title: siege ? `Assault on ${p.settlement.name}` : `Battle of ${p.name}` });
+      const rep = engage(g, plan.attackers, plan.defenders, plan.provinceId, plan.opt);
       return { ok: true, message: rep.title, battleId: rep.id };
     }
     case 'ambush': {
       const t = g.divisions.find((d) => d.id === a.targetId)!;
-      if (t.provinceId !== b.provinceId) b.provinceId = t.provinceId;
-      // A hunting army that knows where you are is hard to surprise.
-      const wary = t.task.type === 'hunt' && g.intel.sightings[b.id]?.provinceId === b.provinceId;
-      const scouts = hasPerk(g, 'scouts') ? 0.6 : 1;
-      const spotted = rng.chance((wary ? 0.45 : 0.15) * scouts * (1 - 0.12 * (g.upgrades.shadows ?? 0)));
+      const plan = battlePlan(g, b, a)!;
+      if (t.provinceId !== b.provinceId) {
+        b.provinceId = t.provinceId;
+        b.location = t.location;
+      }
+      const spotted = rng.chance(plan.spotChance ?? 0);
       b.loud = true;
       addAlert(g, B.alertAttack);
-      const rep = engage(g, [b], [t], t.provinceId, { ambush: !spotted, title: spotted ? `Failed ambush at ${g.provinces[t.provinceId].name}` : `Ambush at ${g.provinces[t.provinceId].name}` });
+      const title = spotted ? `Failed ambush at ${g.provinces[t.provinceId].name}` : plan.opt.title;
+      const rep = engage(g, [b], [t], t.provinceId, { ...plan.opt, ambush: !spotted, title });
       return { ok: true, message: spotted ? 'They spotted you: it became an open fight.' : 'The ambush was sprung.', battleId: rep.id };
     }
     case 'hide':
       b.stance = 'hidden';
       b.morale = clamp(b.morale + 4, 0, 100);
       addAlert(g, -1);
-      log(g, `${The(b.name)} went to ground in ${p.name}.`);
-      return { ok: true, message: 'You lie low. Harder to find this week.' };
+      log(g, `${The(b.name)} is lying low in ${p.name}.`);
+      return { ok: true, message: 'You lie low. Harder to find, and talk of you dies down faster.' };
     case 'lieInWait':
       b.stance = 'ambush';
       log(g, `${The(b.name)} lies in wait in ${p.name}.`);
@@ -226,10 +275,37 @@ function act(g: GameState, a: RebelAction, b: Division, rng: Rng): ActionResult 
       b.morale = clamp(b.morale + 15, 0, 100);
       return { ok: true, message: `The band rests. ${healed} wounded return to the ranks.` };
     }
+    case 'enterSettlement': {
+      const s = p.settlement;
+      if (p.controller === 'rebel') {
+        b.location = 'settlement';
+        const msg = `${The(b.name)} entered ${s.name}.`;
+        log(g, msg);
+        return { ok: true, message: msg };
+      }
+      const caught = rng.chance(sneakChance(g, b));
+      addExposure(b, B.exposeSneak);
+      b.location = 'settlement';
+      if (caught) {
+        b.exposure = 100;
+        const msg = `The watch of ${s.name} spotted ${the(b.name)} slipping through the gates!`;
+        log(g, msg, 'bad');
+        return { ok: true, message: msg };
+      }
+      const msg = `${The(b.name)} slipped into ${s.name} unnoticed.`;
+      log(g, msg, 'good');
+      return { ok: true, message: msg };
+    }
+    case 'leaveSettlement': {
+      b.location = 'outskirts';
+      const msg = `${The(b.name)} left ${p.settlement.name} for the outskirts.`;
+      log(g, msg);
+      return { ok: true, message: msg };
+    }
     case 'detach': {
       let gar = divisionsIn(g, p.id, 'rebel').find((d) => d.kind === 'rebelGarrison');
       if (!gar) {
-        gar = { id: g.nextDivisionId++, name: `${p.settlement.name} Free Guard`, side: 'rebel', command: 'rebel', kind: 'rebelGarrison', stateId: null, homeProvinceId: p.id, provinceId: p.id, soldiers: 0, wounded: 0, xp: b.xp, morale: b.morale, targetStrength: a.count, task: { type: 'home' } };
+        gar = { id: g.nextDivisionId++, name: `${p.settlement.name} Free Guard`, side: 'rebel', command: 'rebel', kind: 'rebelGarrison', stateId: null, homeProvinceId: p.id, provinceId: p.id, location: 'settlement', soldiers: 0, wounded: 0, xp: b.xp, morale: b.morale, targetStrength: a.count, task: { type: 'home' } };
         g.divisions.push(gar);
       }
       const n = transferSoldiers(b, gar, a.count);
@@ -256,7 +332,7 @@ function act(g: GameState, a: RebelAction, b: Division, rng: Rng): ActionResult 
     case 'split': {
       const used = new Set(g.divisions.map((d) => d.name));
       const name = SPLIT_NAMES.map((n) => `The ${n}`).find((n) => !used.has(n)) ?? `The ${p.name} Band`;
-      const nb: Division = { id: g.nextDivisionId++, name, side: 'rebel', command: 'rebel', kind: 'rebelBand', stateId: null, homeProvinceId: p.id, provinceId: p.id, soldiers: 0, wounded: 0, xp: b.xp, morale: b.morale, targetStrength: a.count, task: { type: 'home' }, stance: 'none', loud: false };
+      const nb: Division = { id: g.nextDivisionId++, name, side: 'rebel', command: 'rebel', kind: 'rebelBand', stateId: null, homeProvinceId: p.id, provinceId: p.id, location: b.location, soldiers: 0, wounded: 0, xp: b.xp, morale: b.morale, targetStrength: a.count, task: { type: 'home' }, stance: 'none', loud: false, exposure: b.exposure ?? 0 };
       g.divisions.push(nb);
       const n = transferSoldiers(b, nb, a.count);
       nb.xp = b.xp; // same men, same experience
@@ -266,6 +342,76 @@ function act(g: GameState, a: RebelAction, b: Division, rng: Rng): ActionResult 
       return { ok: true, message: msg };
     }
   }
+}
+
+/**
+ * Answer a Crown attack on a band: stand and fight, or slip away while a rearguard holds them off.
+ * A retreat can fail (see retreatOdds): then the whole band is caught and must fight.
+ */
+export function resolveAttack(g: GameState, id: number, choice: AttackChoice): ActionResult {
+  const i = g.pendingAttacks.findIndex((x) => x.id === id);
+  if (i < 0 || g.status !== 'playing') return { ok: false, message: 'No such attack.' };
+  const pa = g.pendingAttacks[i];
+  const f = pendingForces(g, pa);
+  const odds = f && choice.type === 'retreat' ? retreatOdds(g, pa, choice.rearguard) : 0;
+  g.pendingAttacks.splice(i, 1);
+  if (!f) return { ok: true, message: 'The threat has passed.' };
+  const rng = rngOf(g);
+  const p = g.provinces[pa.provinceId];
+  const b = f.band;
+  for (const d of f.attackers) d.location = pa.location;
+  const res = (r: ActionResult) => (checkLevelUp(g), r);
+
+  const stand = (title: string): ActionResult => {
+    const defenders = [b, ...f.garrisons].filter((d) => d.soldiers > 0);
+    if (!defenders.length) {
+      retreat(g, [b], p.id);
+      const msg = `${The(b.name)} had no one left to fight and scattered to ${g.provinces[b.provinceId].name}.`;
+      log(g, msg, 'bad');
+      return { ok: true, message: msg };
+    }
+    const rep = engage(g, f.attackers, defenders, p.id, { siege: pa.siege, title });
+    return { ok: true, message: rep.title, battleId: rep.id };
+  };
+
+  if (choice.type === 'fight') return res(stand(pa.siege ? `Siege of ${p.settlement.name}` : `Battle of ${p.name}`));
+
+  if (rng.chance(odds)) {
+    log(g, `${The(b.name)} tried to slip away from ${p.name}, but the enemy closed in.`, 'bad');
+    const r = stand(`Caught retreating at ${p.name}`);
+    return res({ ...r, message: `The retreat failed: ${the(b.name)} was caught and had to fight.` });
+  }
+
+  // The rearguard stays behind to hold the enemy while the band gets away.
+  const n = clamp(Math.floor(choice.rearguard), 0, b.soldiers);
+  let rg: Division | null = null;
+  if (n > 0) {
+    rg = { id: g.nextDivisionId++, name: `${b.name} Rearguard`, side: 'rebel', command: 'rebel', kind: 'rebelBand', stateId: null, homeProvinceId: p.id, provinceId: p.id, location: pa.location, soldiers: 0, wounded: 0, xp: b.xp, morale: b.morale, targetStrength: n, task: { type: 'home' }, stance: 'none', loud: false, exposure: 100 };
+    g.divisions.push(rg);
+    transferSoldiers(b, rg, n);
+    rg.xp = b.xp;
+  }
+  retreat(g, [b], p.id);
+  b.stance = 'none';
+  const to = g.provinces[b.provinceId];
+  const screen = [...(rg ? [rg] : []), ...f.garrisons];
+  let battleId: number | undefined;
+  if (screen.length) {
+    const rep = engage(g, f.attackers, screen, p.id, { siege: pa.siege, maxRounds: 3, title: `Rearguard action at ${p.name}` });
+    battleId = rep.id;
+  }
+  // Survivors of the rearguard catch up with the band, wounded and all.
+  if (rg && g.divisions.includes(rg)) {
+    b.xp = blendXp(b.soldiers, b.xp, rg.soldiers, rg.xp);
+    b.soldiers += rg.soldiers;
+    b.wounded += rg.wounded;
+    rg.soldiers = 0;
+    rg.wounded = 0;
+    g.divisions = g.divisions.filter((d) => d.id !== rg!.id);
+  }
+  const msg = `${The(b.name)} slipped away to ${to.name}${n > 0 ? `, covered by a rearguard of ${n}` : ''}.`;
+  log(g, msg, 'good');
+  return res({ ok: true, message: msg, battleId });
 }
 
 export { retreat };
