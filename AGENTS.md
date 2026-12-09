@@ -10,6 +10,14 @@ A mobile-first, turn-based strategy game (1 turn = 1 week). The player leads a r
 it, and tries to take the capital. Losing (leader captured) ends the run and earns **legacy** points that buy
 permanent upgrades for the next run. The first run is meant to be very hard.
 
+## Branches, deployment, versions
+
+- `main` is the only branch and the default. Every push to `main` runs `.github/workflows/pages.yml`: `npm ci`,
+  `npm test`, `npm run build`, then a deploy of `dist/` to GitHub Pages. The site lives under the repo path, which
+  works because `vite.config.ts` uses `base: './'`.
+- **Each commit is a version.** When you commit, bump `version` in `package.json` (minor for features, patch for fixes)
+  and add an entry at the top of `CHANGELOG.md` in the same commit.
+
 ## Stack and commands
 
 - TypeScript (strict), React 19, Vite 8, Zustand 5, `d3-delaunay` (map geometry), `vite-plugin-pwa` (installable app), Vitest.
@@ -184,7 +192,7 @@ Known gaps and ideas, not built yet:
   combine across states on their own; crown divisions never ambush.
 - No population growth or natural deaths (by design for now); prosperity slowly recovers.
 - No sound, no animations on the map, no tutorial beyond Settings → How to play.
-- No Capacitor (native store) wrapper yet; it is a PWA only.
+- No Capacitor (native store) wrapper yet; it is a PWA deployed to GitHub Pages.
 - The app icon is a single SVG; some platforms want PNG icons in the manifest.
 
 ## Conventions
