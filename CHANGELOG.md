@@ -1,15 +1,19 @@
 # Changelog
 
-Each commit on `main` is a version. Newest first.
+Each commit on `main` is a version, numbered 1.0.x. Newest first.
 
-## 0.3.0: Branch `main`, GitHub Pages, changelog
+## 1.0.3: Version numbering
+
+- Versions renumbered to 1.0.x, one per commit.
+
+## 1.0.2: Branch `main`, GitHub Pages, changelog
 
 - The development branch is now `main`.
 - Every push to `main` runs the tests, builds the game and deploys it to GitHub Pages
   (`.github/workflows/pages.yml`).
 - Added this changelog.
 
-## 0.2.0: Level-up perks and multiple bands
+## 1.0.1: Level-up perks and multiple bands
 
 - **Renown levels** are shown in the top bar. Each level offers a choice of 3 perks that last until the run ends.
   Actions wait until you pick one.
@@ -19,12 +23,12 @@ Each commit on `main` is a version. Newest first.
   band is wiped out, the leader can escape to another band.
 - The Crown now tracks, hunts and searches for **each band separately**. Hidden or ambushing posture is set per band.
 - **Rebellion overview** (tap "Lv"): level, renown, perks, and switching between bands.
-- Save format version 2. Saves from 0.1.0 are converted automatically.
+- Save format version 2. Saves from 1.0.0 are converted automatically.
 - Fixed messages that read "the The …" for unit names starting with "The".
 - Added `AGENTS.md`, a guide to the code for AI agents and contributors, and `CLAUDE.md`, which points to it.
 - Tests for every perk with logic, splitting bands, per-band hunting, and save conversion.
 
-## 0.1.0: First playable version
+## 1.0.0: First playable version
 
 - Mobile-first, turn-based web app (React, TypeScript, Vite, Zustand) that can be installed from the browser.
 - **The Kingdom of Valdren:** a fixed map of 40 provinces in 7 states, each state ruled by a named governor. Each

@@ -15,7 +15,7 @@ permanent upgrades for the next run. The first run is meant to be very hard.
 - `main` is the only branch and the default. Every push to `main` runs `.github/workflows/pages.yml`: `npm ci`,
   `npm test`, `npm run build`, then a deploy of `dist/` to GitHub Pages. The site lives under the repo path, which
   works because `vite.config.ts` uses `base: './'`.
-- **Each commit is a version.** When you commit, bump `version` in `package.json` (minor for features, patch for fixes)
+- **Each commit is a version.** When you commit, bump the last number of `version` in `package.json` (1.0.x, e.g. 1.0.3 → 1.0.4)
   and add an entry at the top of `CHANGELOG.md` in the same commit.
 
 ## Stack and commands
