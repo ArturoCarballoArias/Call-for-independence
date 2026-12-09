@@ -3,7 +3,8 @@ import { moveAndFight } from '../src/engine/ai';
 import { fight } from '../src/engine/battle';
 import { forecastAction, forecastRecruit, forecastStand } from '../src/engine/forecast';
 import { endTurn, migrate, newGame, SAVE_VERSION } from '../src/engine/game';
-import { retreatOdds, sneakChance } from '../src/engine/plans';
+import { ambushSpotChance, retreatOdds, sneakChance } from '../src/engine/plans';
+import { exposureStatus } from '../src/ui/format';
 import { blocked, perform, resolveAttack } from '../src/engine/rebellion';
 import { seededRng } from '../src/engine/rng';
 import type { Division, GameState } from '../src/engine/types';
@@ -212,5 +213,69 @@ describe('save migration to version 3', () => {
     expect(isExposed(band(m)!)).toBe(true);
     expect(m.pendingAttacks).toEqual([]);
     endTurn(m);
+  });
+});
+
+describe('ambush goals', () => {
+  const coinInWorld = (g: GameState) => g.rebellion.coin + g.kingdom.treasury + g.states.reduce((a, s) => a + s.treasury, 0);
+  /** Run ambushes over seeds until one is sprung. */
+  function sprung(goal: 'kill' | 'plunder' | 'burn') {
+    for (let seed = 1; seed < 200; seed++) {
+      const { g, b, c } = standoff(500 + seed, 150, 600);
+      c.task = { type: 'hunt', bandId: b.id, targetProvinceId: b.provinceId, searchTurns: 0 };
+      const before = coinInWorld(g);
+      const people0 = people(g);
+      const r = perform(g, { type: 'ambush', targetId: c.id, goal });
+      const rep = g.battles.find((x) => x.id === r.battleId)!;
+      if (rep.ambushResult?.sprung) return { g, c, rep, before, people0 };
+    }
+    throw new Error('never sprung');
+  }
+
+  it('a sprung ambush is a short strike the band gets away from', () => {
+    let ok = 0;
+    for (let seed = 1; seed <= 100; seed++) {
+      const mk = (id: number, soldiers: number, xp: number): Division => ({
+        id, name: `D${id}`, side: 'crown', command: 'state', kind: 'stateDivision', stateId: 1, homeProvinceId: 0, provinceId: 0,
+        location: 'outskirts', soldiers, wounded: 0, xp, morale: 70, targetStrength: soldiers, task: { type: 'home' },
+      });
+      const r = fight([mk(1, 150, 100)], [mk(2, 900, 250)], { terrain: 'forest', walls: 0, ambush: true, hitAndRun: true, maxRounds: 2, attackerName: 'A', defenderName: 'D' }, seededRng(seed));
+      if (r.outcome === 'ambush_success' || r.outcome === 'victory' || r.outcome === 'decisive_victory') ok++;
+      expect(r.rounds.length).toBeLessThanOrEqual(3);
+    }
+    // A band a sixth the size of the column should usually get its strike in and away.
+    expect(ok).toBeGreaterThan(60);
+  });
+
+  it('plunder moves coin from the column\'s paymaster to the rebels', () => {
+    const { g, rep, before, people0 } = sprung('plunder');
+    expect(rep.ambushResult!.coin).toBeGreaterThan(0);
+    expect(coinInWorld(g)).toBeCloseTo(before, 5);
+    expect(people(g)).toBe(people0);
+  });
+
+  it('burning supplies costs the paymaster and turns the column back', () => {
+    const { g, c, rep, before } = sprung('burn');
+    expect(rep.ambushResult!.burned).toBeGreaterThan(0);
+    expect(coinInWorld(g)).toBeCloseTo(before - rep.ambushResult!.burned!, 5);
+    if (g.divisions.includes(c)) expect(c.task.type).toBe('return');
+  });
+
+  it('a bigger band is spotted more often', () => {
+    const { g, b, c } = standoff(600, 50, 400);
+    const small = ambushSpotChance(g, b, c);
+    b.soldiers = 500;
+    expect(ambushSpotChance(g, b, c)).toBeGreaterThan(small);
+  });
+});
+
+describe('visibility', () => {
+  it('an old sighting in another province does not count as noticed here', () => {
+    const g = newGame(10, {}, 13);
+    const b = band(g)!;
+    g.intel.sightings[b.id] = { provinceId: neighborsOf(10)[0], age: 1 };
+    expect(exposureStatus(g, b).label).toBe('Hidden');
+    g.intel.sightings[b.id] = { provinceId: 10, age: 1 };
+    expect(exposureStatus(g, b).label).toBe('Noticed');
   });
 });

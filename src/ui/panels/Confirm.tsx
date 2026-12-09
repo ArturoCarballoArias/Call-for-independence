@@ -3,7 +3,7 @@ import { B } from '../../engine/balance';
 import { forecastAction, forecastRecruit, type BattleForecast } from '../../engine/forecast';
 import { sneakChance } from '../../engine/plans';
 import { blocked, type RebelAction } from '../../engine/rebellion';
-import type { GameState } from '../../engine/types';
+import type { AmbushGoal, GameState } from '../../engine/types';
 import { activeBand } from '../../engine/util';
 import { useGame } from '../../store/game';
 import { fmt, pct } from '../format';
@@ -47,6 +47,12 @@ export function ForecastBox({ f, rebelsAttack, rebelName, crownName }: { f: Batt
   );
 }
 
+const GOALS: { id: AmbushGoal; name: string; desc: string }[] = [
+  { id: 'kill', name: 'Kill', desc: 'Most dead' },
+  { id: 'plunder', name: 'Plunder', desc: 'Seize their pay' },
+  { id: 'burn', name: 'Burn', desc: 'They turn back' },
+];
+
 const TITLES: Partial<Record<RebelAction['type'], string>> = {
   recruit: 'Recruit',
   raidCountryside: 'Raid the outskirts',
@@ -73,11 +79,12 @@ export function Confirm({ game, a }: { game: GameState; a: RebelAction }) {
   const rf = forecastRecruit(game);
   const most = Math.max(1, Math.min(rf.max, rf.affordable));
   const [count, setCount] = useState(most);
-  const fc = useMemo(() => (a.type === 'recruit' || a.type === 'enterSettlement' ? null : forecastAction(game, a)), [game, a]);
-  const final: RebelAction = a.type === 'recruit' ? { type: 'recruit', max: count } : a;
+  const [goal, setGoal] = useState<AmbushGoal>(a.type === 'ambush' ? (a.goal ?? 'kill') : 'kill');
+  const final: RebelAction = a.type === 'recruit' ? { type: 'recruit', max: count } : a.type === 'ambush' ? { ...a, goal } : a;
+  const fc = useMemo(() => (a.type === 'recruit' || a.type === 'enterSettlement' ? null : forecastAction(game, final)), [game, a, goal]); // eslint-disable-line react-hooks/exhaustive-deps
   const why = blocked(game, final);
   const target = a.type === 'ambush' || (a.type === 'attack' && a.targetId !== undefined) ? game.divisions.find((d) => d.id === a.targetId) : null;
-  const title = target ? `${a.type === 'ambush' ? 'Ambush' : 'Attack'} ${target.name}` : a.type === 'attack' ? (b.location === 'settlement' ? `Rise in ${p.settlement.name}` : `Assault ${p.settlement.name}`) : TITLES[a.type] ?? 'Confirm';
+  const title = target ? `${a.type === 'ambush' ? 'Ambush' : 'Battle with'} ${target.name}` : a.type === 'attack' ? (b.location === 'settlement' ? `Rise in ${p.settlement.name}` : `Assault ${p.settlement.name}`) : TITLES[a.type] ?? 'Confirm';
 
   return (
     <div className="backdrop" onClick={cancelConfirm}>
@@ -126,10 +133,42 @@ export function Confirm({ game, a }: { game: GameState; a: RebelAction }) {
             </>
           )}
 
-          {fc && (
+          {fc && a.type === 'ambush' && (
+            <>
+              <div className="small muted" style={{ textAlign: 'center', marginTop: 6 }}>
+                Strike for {B.ambushRounds} rounds, then vanish before they can form up. Choose what the ambush is for:
+              </div>
+              <div className="goals">
+                {GOALS.map((x) => (
+                  <button key={x.id} className={`goal${goal === x.id ? ' on' : ''}`} onClick={() => setGoal(x.id)}>
+                    <b>{x.name}</b>
+                    <span>{x.desc}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="section-title row between">
+                <span>If sprung ({pct(1 - fc.spotChance)})</span>
+              </div>
+              <ForecastBox f={fc.battle} rebelsAttack rebelName={b.name} crownName={fc.plan.defenders[0].name} />
+              {fc.reward && (fc.reward.coin > 0 || fc.reward.burned > 0) && (
+                <div className="loss-line">
+                  {fc.reward.coin > 0 ? 'Coin seized' : 'Supplies burned (their treasury)'} <b>~{fmt(fc.reward.coin || fc.reward.burned)}</b>
+                </div>
+              )}
+              {goal === 'burn' && <div className="tiny muted">Burned out, the column loses heart and turns back home, abandoning its march.</div>}
+              {goal === 'plunder' && fc.reward?.coin === 0 && <div className="tiny muted">Their paymaster's chest is empty.</div>}
+              {fc.open && (
+                <>
+                  <div className="section-title">If spotted ({pct(fc.spotChance)}): open battle</div>
+                  <ForecastBox f={fc.open} rebelsAttack rebelName={b.name} crownName={fc.plan.defenders[0].name} />
+                </>
+              )}
+            </>
+          )}
+          {fc && a.type !== 'ambush' && (
             <>
               <ForecastBox f={fc.battle} rebelsAttack rebelName={b.name} crownName={fc.plan.defenders.length === 1 ? fc.plan.defenders[0].name : `${fc.plan.defenders.length} units`} />
-              {fc.spotChance > 0 && <div className="tiny muted" style={{ marginTop: 6 }}>Chance they spot the ambush and it becomes an open fight: {pct(fc.spotChance)} (included above).</div>}
+              {a.type === 'attack' && a.targetId !== undefined && <div className="tiny muted" style={{ marginTop: 6 }}>A full battle to beat them and drive them off. No surprise, no risk of being spotted.</div>}
               {fc.plan.opt.siege && <div className="tiny muted" style={{ marginTop: 6 }}>The defenders fight behind walls.</div>}
               {fc.plan.opt.maxRounds && <div className="tiny muted" style={{ marginTop: 6 }}>A raid is a short skirmish. If it is beaten off you take no loot.</div>}
             </>

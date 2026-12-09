@@ -6,7 +6,7 @@ import { blocked, isFreeMove, MAX_BANDS, type RebelAction } from '../../engine/r
 import type { Division, GameState, Place } from '../../engine/types';
 import { activeBand, divisionsAt, hasPerk, isAdjacent, isExposed, rebelBands, the } from '../../engine/util';
 import { useGame } from '../../store/game';
-import { exposureStatus, fmt, pct, short } from '../format';
+import { exposureStatus, fmt, pct, short, visibilityLines } from '../format';
 import { DivisionRow } from '../panels/DivisionRow';
 
 const KIND: Record<string, string> = { village: 'Village', town: 'Town', city: 'City', capital: 'Capital' };
@@ -132,6 +132,9 @@ export function ProvinceSheet({ game, id }: { game: GameState; id: number }) {
             <div className="tiny muted" style={{ margin: '4px 0 10px' }}>
               {status.hint}
               {b.stance === 'hidden' ? ' Lying low this week.' : ''}
+              {visibilityLines(game, b).map((l) => (
+                <div key={l}>{l}</div>
+              ))}
             </div>
             <div className="actions">
               <A a={{ type: 'recruit' }} title="Recruit" sub={rf.max > 0 ? `${rf.min}–${rf.max} may join · ${rf.costEach.toFixed(1)}c each` : 'No one willing'} confirm />
@@ -157,13 +160,12 @@ export function ProvinceSheet({ game, id }: { game: GameState; id: number }) {
                   confirm={settlementMen > 0}
                 />
               )}
-              {enemiesWithMe.map((d) =>
-                exposed ? (
-                  <A key={d.id} a={{ type: 'attack', targetId: d.id }} title={`Attack ${d.name}`} sub={`${fmt(d.soldiers)} men · open battle`} wide confirm />
-                ) : (
-                  <A key={d.id} a={{ type: 'ambush', targetId: d.id }} title={`Ambush ${d.name}`} sub={`${fmt(d.soldiers)} men`} wide hot confirm />
-                ),
-              )}
+              {enemiesWithMe.map((d) => (
+                <div key={d.id} className="wide-pair">
+                  <A a={{ type: 'attack', targetId: d.id }} title="Battle" sub={`${d.name} · ${fmt(d.soldiers)} men · drive them off`} confirm />
+                  {!exposed && <A a={{ type: 'ambush', targetId: d.id }} title="Ambush" sub="Strike and vanish" hot confirm />}
+                </div>
+              ))}
               <A a={{ type: 'hide' }} title="Lie low" sub="Exposure falls faster" />
               {!inside && <A a={{ type: 'lieInWait' }} title="Lie in wait" sub="Ambush who comes" />}
               <A a={{ type: 'rest' }} title="Rest" sub="Heal, restore morale" wide={inside} />

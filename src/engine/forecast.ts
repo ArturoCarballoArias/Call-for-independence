@@ -1,6 +1,6 @@
 import { fight, isWin } from './battle';
 import { tierOf } from './experience';
-import { battlePlan, pendingForces, type BattlePlan } from './plans';
+import { ambushReward, battlePlan, openBattle, pendingForces, type BattlePlan } from './plans';
 import type { RebelAction } from './rebellion';
 import { rebelRecruitable, rebelRecruitCost, RECRUIT_ROLL } from './recruitment';
 import { Rng } from './rng';
@@ -64,8 +64,11 @@ export function forecastBattle(g: GameState, attackers: Division[], defenders: D
 export interface ActionForecast {
   plan: BattlePlan;
   battle: BattleForecast;
-  /** Ambushes: chance the ambush is spotted (already mixed into the odds above). */
+  /** Ambushes: chance the ambush is spotted. `battle` is then the sprung ambush and `open` the battle if spotted. */
   spotChance: number;
+  open?: BattleForecast;
+  /** Ambushes: what the goal is expected to bring if the ambush is sprung. */
+  reward?: { coin: number; burned: number };
 }
 
 /** What the active band would face if it took this action now (null if no battle would be fought). */
@@ -75,22 +78,11 @@ export function forecastAction(g: GameState, a: RebelAction): ActionForecast | n
   const plan = battlePlan(g, b, a);
   if (!plan) return null;
   const f = forecastBattle(g, plan.attackers, plan.defenders, plan.provinceId, plan.opt);
-  const s = plan.spotChance ?? 0;
-  if (s <= 0) return { plan, battle: f, spotChance: 0 };
-  const open = forecastBattle(g, plan.attackers, plan.defenders, plan.provinceId, { ...plan.opt, ambush: false });
-  const mix = (x: number, y: number) => x * (1 - s) + y * s;
-  return {
-    plan,
-    spotChance: s,
-    battle: {
-      ...f,
-      win: mix(f.win, open.win),
-      draw: mix(f.draw, open.draw),
-      loss: mix(f.loss, open.loss),
-      attackerLoss: Math.round(mix(f.attackerLoss, open.attackerLoss)),
-      defenderLoss: Math.round(mix(f.defenderLoss, open.defenderLoss)),
-    },
-  };
+  if (a.type !== 'ambush') return { plan, battle: f, spotChance: 0 };
+  const open = forecastBattle(g, plan.attackers, plan.defenders, plan.provinceId, openBattle(plan.opt));
+  const t = plan.defenders[0];
+  const reward = ambushReward(g, b, t, f.defenderMen, f.defenderLoss / Math.max(1, f.defenderMen), a.goal ?? 'kill');
+  return { plan, battle: f, spotChance: plan.spotChance ?? 0, open, reward };
 }
 
 export interface RecruitForecast {

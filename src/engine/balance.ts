@@ -56,6 +56,13 @@ export const B = {
   attackRatio: 1.1, // a commander attacks when he thinks he is this much stronger
   sallyRatio: 1.6, // a garrison leaves its walls only when clearly stronger
 
+  // Ambush goals (per man in the ambushed column, at full effect)
+  ambushRounds: 2,
+  ambushKillShare: 0.6, // 'kill': share of the column's casualties who die
+  plunderPerMan: 0.8, // 'plunder': coin seized from the pay chest
+  burnPerMan: 1.5, // 'burn': coin of supplies destroyed
+  burnMorale: 20,
+
   // Leader
   leaderCaptureOnRout: 0.3,
   leaderCaptureOnDestroyed: 0.5,

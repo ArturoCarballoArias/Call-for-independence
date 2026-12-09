@@ -1,6 +1,8 @@
+import { B } from './balance';
+import { payer } from './economy';
 import { powerOf, qualityOf } from './experience';
 import type { RebelAction } from './rebellion';
-import type { Division, GameState, PendingAttack, Terrain } from './types';
+import type { AmbushGoal, Division, GameState, PendingAttack, Terrain } from './types';
 import { clamp, divisionsAt, hasPerk, isExposed } from './util';
 import { rebelPowerBonus, type EngageOptions } from './war';
 
@@ -24,7 +26,50 @@ export function ambushSpotChance(g: GameState, b: Division, t: Division): number
   // A hunting army that knows where you are is hard to surprise.
   const wary = t.task.type === 'hunt' && g.intel.sightings[b.id]?.provinceId === b.provinceId;
   const scouts = hasPerk(g, 'scouts') ? 0.6 : 1;
-  return (wary ? 0.45 : 0.15) * scouts * (1 - 0.12 * (g.upgrades.shadows ?? 0));
+  // Many men are hard to keep quiet in the undergrowth.
+  const size = clamp(0.7 + b.soldiers / 600, 0.7, 1.6);
+  // A big column throws out more outriders.
+  const outriders = clamp(0.8 + t.soldiers / 3000, 0.8, 1.5);
+  return clamp((wary ? 0.45 : 0.15) * scouts * size * outriders * (1 - 0.12 * (g.upgrades.shadows ?? 0)), 0.02, 0.9);
+}
+
+/** The options for the open battle an ambush turns into when the column spots it. */
+export function openBattle(opt: EngageOptions): EngageOptions {
+  return { ...opt, ambush: false, hitAndRun: false, maxRounds: undefined, killShare: undefined };
+}
+
+/** The treasury that pays a Crown division: the King's or its governor's. */
+function treasuryOf(g: GameState, d: Division): { get: () => number; add: (n: number) => void } {
+  const who = payer(d);
+  if (who === 'crown' || who === 'rebel') return { get: () => g.kingdom.treasury, add: (n) => (g.kingdom.treasury += n) };
+  return { get: () => g.states[who].treasury, add: (n) => (g.states[who].treasury += n) };
+}
+
+/**
+ * What a sprung ambush with this goal takes from the column. `hitShare` is the share of the column put out of action;
+ * a quarter or more gives the full effect. Shared by the action and its forecast.
+ */
+export function ambushReward(g: GameState, b: Division, t: Division, start: number, hitShare: number, goal: AmbushGoal): { coin: number; burned: number } {
+  const s = clamp(hitShare * 4, 0.3, 1);
+  const chest = Math.max(0, treasuryOf(g, t).get());
+  if (goal === 'plunder') {
+    const carry = (b.soldiers * 5 + 25) * (hasPerk(g, 'foragers') ? 1.4 : 1);
+    return { coin: Math.round(Math.min(carry, chest, start * B.plunderPerMan * s)), burned: 0 };
+  }
+  if (goal === 'burn') return { coin: 0, burned: Math.round(Math.min(chest, start * B.burnPerMan * s)) };
+  return { coin: 0, burned: 0 };
+}
+
+/** Apply an ambush reward: coin moves from the column's paymaster to the rebels, or goes up in smoke. */
+export function applyAmbushReward(g: GameState, t: Division, reward: { coin: number; burned: number }): void {
+  const tr = treasuryOf(g, t);
+  tr.add(-reward.coin - reward.burned);
+  g.rebellion.coin += reward.coin;
+  if (reward.burned > 0) {
+    t.morale = clamp(t.morale - B.burnMorale, 5, 100);
+    // Without food or powder the column turns back to resupply.
+    if (t.task.type !== 'home') t.task = { type: 'return' };
+  }
 }
 
 export function battlePlan(g: GameState, b: Division, a: RebelAction): BattlePlan | null {
@@ -64,7 +109,14 @@ export function battlePlan(g: GameState, b: Division, a: RebelAction): BattlePla
     case 'ambush': {
       const t = g.divisions.find((d) => d.id === a.targetId);
       if (!t) return null;
-      return { attackers: [b], defenders: [t], provinceId: t.provinceId, opt: { ambush: true, title: `Ambush at ${g.provinces[t.provinceId].name}` }, spotChance: ambushSpotChance(g, b, t) };
+      const goal = a.goal ?? 'kill';
+      return {
+        attackers: [b],
+        defenders: [t],
+        provinceId: t.provinceId,
+        opt: { ambush: true, hitAndRun: true, maxRounds: B.ambushRounds, killShare: goal === 'kill' ? B.ambushKillShare : undefined, title: `Ambush at ${g.provinces[t.provinceId].name}` },
+        spotChance: ambushSpotChance(g, b, t),
+      };
     }
     default:
       return null;

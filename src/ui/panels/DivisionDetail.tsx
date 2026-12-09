@@ -1,7 +1,7 @@
 import { divisionOutlook } from '../../engine/outlook';
 import type { GameState } from '../../engine/types';
 import { useGame } from '../../store/game';
-import { exposureStatus, fmt, ownerLabel, placeLabel, taskLabel } from '../format';
+import { exposureStatus, fmt, ownerLabel, placeLabel, taskLabel, visibilityLines } from '../format';
 
 const KIND: Record<string, string> = {
   royalGuard: 'Royal Guard',
@@ -96,6 +96,9 @@ export function DivisionDetail({ game, id }: { game: GameState; id: number }) {
                   <div className="tiny muted" style={{ marginTop: 4 }}>
                     {status.hint}
                     {d.stance === 'hidden' ? ' Lying low this week.' : d.stance === 'ambush' ? ' Lying in wait this week.' : ''}
+                    {visibilityLines(game, d).map((l) => (
+                      <div key={l}>{l}</div>
+                    ))}
                   </div>
                 </>
               )}

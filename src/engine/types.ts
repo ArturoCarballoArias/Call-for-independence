@@ -11,6 +11,8 @@ export type DivisionKind =
   | 'militia'
   | 'rebelBand'
   | 'rebelGarrison';
+/** What an ambush is for: cut men down, seize the pay chest, or burn the column's supplies. */
+export type AmbushGoal = 'kill' | 'plunder' | 'burn';
 export type Tier = 'Green' | 'Trained' | 'Regular' | 'Veteran' | 'Elite';
 export type Stance = 'none' | 'hidden' | 'ambush';
 /** Where in a province a division stands: the open country around the settlement, or inside it. */
@@ -165,7 +167,9 @@ export type BattleOutcome =
   | 'stalemate'
   | 'repulsed'
   | 'defeat'
-  | 'rout';
+  | 'rout'
+  /** Hit-and-run ambush: the ambushers struck and got away before the column could recover. */
+  | 'ambush_success';
 
 export interface BattleReport {
   id: number;
@@ -181,6 +185,9 @@ export interface BattleReport {
   defender: SideReport;
   rounds: string[];
   seenByPlayer: boolean;
+  /** Player ambushes only. */
+  ambushGoal?: AmbushGoal;
+  ambushResult?: { sprung: boolean; coin?: number; burned?: number };
 }
 
 export interface LogEntry {

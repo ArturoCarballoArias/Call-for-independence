@@ -16,7 +16,9 @@ are approved._
   you can cancel. Recruiting now raises a random number within a range (60–120% of the expected); the dialog shows the
   range and cost, and a slider to take fewer. Battles show both sides' men and quality, the chance to win or lose and the
   likely losses (200 simulated battles, which never change the game).
-- **Exposure.** Each band has an exposure meter, always shown: Hidden, Noticed, Exposed. Recruiting, agitating and above
+- **Exposure.** Each band has an exposure meter, always shown: Hidden, Noticed, Exposed. Under it, two lines explain
+  the label: the exposure number, and any Crown report (an informer's sighting): where it places you and when it
+  fades. A report about a province you have left no longer makes you "Noticed". Recruiting, agitating and above
   all raiding and fighting fill it; it falls each week, faster while lying low ("Hide" is now **Lie low**) and in
   friendly provinces. Marching to another province keeps only 30% of it. An exposed band is known to the Crown and
   cannot ambush.
@@ -28,6 +30,15 @@ are approved._
   **Retreat**, leaving a rearguard of as many men as you choose. The dialog shows the chance the retreat fails, which
   falls with a bigger rearguard, rough ground and friendly locals. If it fails, the whole band must fight. Rearguard
   survivors rejoin the band. A garrison in the settlement fights in the rearguard too.
+- **Battle or ambush.** Against a Crown unit in the same place you choose:
+  - **Battle:** a full fight to beat them and drive them off.
+  - **Ambush** (only while hidden): a 2-round strike from cover, after which the band slips away. Pick a goal:
+    **Kill** (more of their casualties die), **Plunder** (seize coin from their paymaster's treasury) or **Burn
+    supplies** (their treasury loses coin, the column loses morale and turns back home).
+  - Only the stretch of the column you fall on can fight back, so a sprung ambush works even against much larger
+    armies. The risk is being spotted first (more likely for big bands, big columns and hunters who know you are
+    near): then it is an open battle with no surprise. The dialog shows both cases, and the expected loot.
+  - The battle report says whether the ambush was sprung, and what it took.
 - **Division details.** Tap any division: men, wounded, how many wounded return or may die next week, what resting would
   heal, wages, morale, XP to the next tier and, for bands, visibility. Crown divisions show only what scouts can see.
 - **Experience in battle reports.** Every division on both sides shows the XP it gained and any promotion. Losers learn

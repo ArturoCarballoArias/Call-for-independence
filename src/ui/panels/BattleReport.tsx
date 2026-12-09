@@ -55,6 +55,19 @@ export function BattleReport({ game, id }: { game: GameState; id: number }) {
           </div>
           <div className={`outcome serif ${mood}`}>{OUTCOME_LABEL[outcome]}</div>
           <div className="small muted" style={{ textAlign: 'center' }}>{r.title}</div>
+          {r.ambushResult && (
+            <div className="small" style={{ textAlign: 'center', marginTop: 6 }}>
+              {!r.ambushResult.sprung
+                ? 'The column spotted the ambush: it became an open battle.'
+                : r.ambushResult.coin
+                  ? `Carried off ${fmt(r.ambushResult.coin)} coin from the pay chest.`
+                  : r.ambushResult.burned
+                    ? `Burned ${fmt(r.ambushResult.burned)} coin of supplies. The column turns back.`
+                    : r.ambushGoal === 'kill'
+                      ? 'The ambushers struck to kill and vanished.'
+                      : 'The ambushers struck and vanished, but found nothing worth taking.'}
+            </div>
+          )}
           <div className="vs">
             <SideBox s={rebels} label={rebelAttacked ? 'Rebels · attacking' : 'Rebels · defending'} />
             <SideBox s={crown} label={rebelAttacked ? 'Crown · defending' : 'Crown · attacking'} />

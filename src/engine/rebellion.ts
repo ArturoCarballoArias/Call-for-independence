@@ -1,8 +1,8 @@
 import { B } from './balance';
 import { blendXp } from './experience';
-import { battlePlan, pendingForces, retreatOdds, sneakChance } from './plans';
+import { ambushReward, applyAmbushReward, battlePlan, openBattle, pendingForces, retreatOdds, sneakChance } from './plans';
 import { rebelRecruitable, recruitRebels, RECRUIT_ROLL, transferSoldiers } from './recruitment';
-import type { Division, GameState } from './types';
+import type { AmbushGoal, Division, GameState } from './types';
 import { activeBand, addAlert, addExposure, clamp, divisionsAt, divisionsIn, fmt, hasPerk, isAdjacent, isExposed, log, neighborsOf, rebelBands, rngOf, the, The } from './util';
 import { checkLevelUp } from './perks';
 import type { Rng } from './rng';
@@ -17,7 +17,8 @@ export type RebelAction =
   | { type: 'raidSettlement' }
   /** Without a target: take the settlement (or clear the band's place in a rebel province). With one: attack that unit openly. */
   | { type: 'attack'; targetId?: number }
-  | { type: 'ambush'; targetId: number }
+  /** A short hit-and-run strike for a goal (default 'kill'); if spotted it becomes an open battle. */
+  | { type: 'ambush'; targetId: number; goal?: AmbushGoal }
   | { type: 'hide' }
   | { type: 'lieInWait' }
   | { type: 'rest' }
@@ -138,6 +139,9 @@ export function perform(g: GameState, a: RebelAction): ActionResult {
   return res;
 }
 
+/** "the Lances'" / "the Watch's". */
+const possessive = (name: string) => (name.endsWith('s') ? `${name}'` : `${name}'s`);
+
 const beaten = (o: string) => ['repulsed', 'defeat', 'rout'].includes(o);
 
 function act(g: GameState, a: RebelAction, b: Division, rng: Rng): ActionResult {
@@ -247,6 +251,7 @@ function act(g: GameState, a: RebelAction, b: Division, rng: Rng): ActionResult 
     case 'ambush': {
       const t = g.divisions.find((d) => d.id === a.targetId)!;
       const plan = battlePlan(g, b, a)!;
+      const goal = a.goal ?? 'kill';
       if (t.provinceId !== b.provinceId) {
         b.provinceId = t.provinceId;
         b.location = t.location;
@@ -254,9 +259,20 @@ function act(g: GameState, a: RebelAction, b: Division, rng: Rng): ActionResult 
       const spotted = rng.chance(plan.spotChance ?? 0);
       b.loud = true;
       addAlert(g, B.alertAttack);
-      const title = spotted ? `Failed ambush at ${g.provinces[t.provinceId].name}` : plan.opt.title;
-      const rep = engage(g, [b], [t], t.provinceId, { ...plan.opt, ambush: !spotted, title });
-      return { ok: true, message: spotted ? 'They spotted you: it became an open fight.' : 'The ambush was sprung.', battleId: rep.id };
+      const where = g.provinces[t.provinceId].name;
+      const rep = spotted
+        ? engage(g, [b], [t], t.provinceId, { ...openBattle(plan.opt), title: `Failed ambush at ${where}` })
+        : engage(g, [b], [t], t.provinceId, plan.opt);
+      rep.ambushGoal = goal;
+      rep.ambushResult = { sprung: !spotted };
+      if (spotted) return { ok: true, message: 'They spotted you: it became an open battle.', battleId: rep.id };
+      const d = rep.defender;
+      const reward = ambushReward(g, b, t, d.start, (d.start - d.end) / Math.max(1, d.start), goal);
+      applyAmbushReward(g, t, reward);
+      rep.ambushResult = { sprung: true, coin: reward.coin, burned: reward.burned };
+      if (reward.coin) log(g, `The ambushers carried off ${fmt(reward.coin)} coin from ${possessive(the(t.name))} pay chest.`, 'good');
+      if (reward.burned) log(g, `${fmt(reward.burned)} coin of ${possessive(the(t.name))} supplies went up in flames. The column turns back.`, 'good');
+      return { ok: true, message: 'The ambush was sprung.', battleId: rep.id };
     }
     case 'hide':
       b.stance = 'hidden';

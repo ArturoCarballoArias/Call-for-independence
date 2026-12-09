@@ -30,8 +30,15 @@ export function Settings() {
             attacks show an estimate first, and you can cancel. Your men must be paid every week.
           </p>
           <p>
+            You can fight a Crown unit two ways. A <b>battle</b> is a full fight to beat them and drive them off. An
+            <b> ambush</b> (only while hidden) is a short strike from cover: kill as many as you can, seize their pay chest,
+            or burn their supplies so they turn back home. A sprung ambush works even against much bigger armies, but if
+            they spot you first it becomes an open battle against all of them.
+          </p>
+          <p>
             Each band has an <b>exposure</b> meter. Recruiting, agitating and above all raiding and fighting fill it. Once it is
-            full your band is <b>exposed</b>: the Crown knows where you are, nearby armies may attack, and a strong garrison may
+            full your band is <b>exposed</b>. Separately, informers may <b>report</b> you to the Crown; a report only matters
+            while you stay in that province, and fades after a few weeks. Once exposed the Crown knows where you are, nearby armies may attack, and a strong garrison may
             march out of its walls after you, leaving its town thinly held. When you are attacked you choose: <b>fight</b>, or
             <b> retreat</b> and leave a rearguard behind, with the chance that they catch you anyway. To hide again, march to
             another province and <b>lie low</b>.

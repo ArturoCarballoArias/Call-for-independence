@@ -22,6 +22,9 @@ export interface EngageOptions {
   capture?: boolean;
   /** Raid skirmish: smaller, fewer rounds. */
   maxRounds?: number;
+  /** Ambush strike that ends after maxRounds with the attackers slipping away (see BattleOptions). */
+  hitAndRun?: boolean;
+  killShare?: number;
   title?: string;
 }
 
@@ -39,6 +42,8 @@ export function battleOptions(g: GameState, attackers: Division[], defenders: Di
     attackerBonus: attackerSide === 'rebel' ? rebelBonus : 1,
     defenderBonus: attackerSide === 'rebel' ? 1 : rebelBonus * stubborn,
     maxRounds: opt.maxRounds,
+    hitAndRun: opt.hitAndRun,
+    killShare: opt.killShare,
     attackerName: sideName(attackers),
     defenderName: sideName(defenders),
   };

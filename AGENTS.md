@@ -130,9 +130,15 @@ public/icon.svg              app icon
   it decays at the end of each week (faster when lying low and with sympathy), and marching away keeps 30%. At
   `B.exposeThreshold` the band is **exposed** (`isExposed`): the Crown always has a sighting, it may attack, and the
   band cannot ambush.
+- **Ambushes** (`ambush` action, while not exposed) have a `goal`: `kill` | `plunder` | `burn`. A sprung ambush is a
+  2-round hit-and-run (`BattleOptions.hitAndRun`: the column answers weakly, only up to 4× the band's men fight back,
+  the band slips away, outcome `ambush_success`). Rewards come from `ambushReward()`/`applyAmbushReward()` in `plans.ts`
+  (plunder moves coin from the column's payer treasury to the rebels; burn destroys treasury coin and sends the column
+  home). If spotted (`ambushSpotChance`: band size, column size, wary hunters) it is an open battle (`openBattle()`).
+  `attack` with a `targetId` is the open "Battle" choice. Lie in wait still triggers a full-length ambush.
 - **Crown intel** is kept for each band: `g.intel.sightings[bandId] = { provinceId, age }`. Exposed or loud bands are
   sighted; otherwise detection is a roll based on alert, sympathy, terrain, size, stance and exposure. A sighting
-  expires after 4 weeks.
+  expires after 4 weeks. The UI's "Noticed" label counts a sighting only if it is in the band's current province.
 - **Pending attacks** (`g.pendingAttacks`): the Crown never fights a band directly. When hunters find a band, an exposed
   band shares a place with a stronger Crown force (`B.attackRatio`), a garrison sallies against an exposed band in its
   outskirts (`B.sallyRatio`), or a retake reaches a settlement with a band inside, the attack is queued. `blocked()`
