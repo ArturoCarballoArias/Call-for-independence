@@ -1,0 +1,191 @@
+import { B } from './balance';
+import { fight, isWin, MIRROR, OUTCOME_LABEL } from './battle';
+import { addSoldiers } from './experience';
+import { renownLevel } from './recruitment';
+import type { BattleReport, Division, GameState } from './types';
+import { addAlert, band, clamp, divisionsIn, log, neighborsOf, rngOf } from './util';
+
+export function rebelPowerBonus(g: GameState): number {
+  return 1 + 0.05 * (g.upgrades.tactician ?? 0) + 0.03 * renownLevel(g.rebellion.renown);
+}
+
+function sideName(divs: Division[]): string {
+  if (divs.length === 1) return divs[0].name;
+  if (divs[0].side === 'rebel') return 'the Rebels';
+  return `${divs[0].name} and allies`;
+}
+
+export interface EngageOptions {
+  ambush?: boolean;
+  siege?: boolean;
+  /** Rebels attacking a settlement: winning takes the province. */
+  capture?: boolean;
+  /** Raid skirmish: smaller, fewer rounds. */
+  maxRounds?: number;
+  title?: string;
+}
+
+/** Fight a battle inside the game world and apply every consequence. */
+export function engage(g: GameState, attackers: Division[], defenders: Division[], provinceId: number, opt: EngageOptions = {}): BattleReport {
+  const rng = rngOf(g);
+  const p = g.provinces[provinceId];
+  const attackerSide = attackers[0].side;
+  const rebelBonus = rebelPowerBonus(g);
+  const leaderBand = band(g);
+  const bandInvolved = !!leaderBand && [...attackers, ...defenders].some((d) => d.id === leaderBand.id);
+
+  const res = fight(
+    attackers,
+    defenders,
+    {
+      terrain: p.terrain,
+      walls: opt.siege ? p.settlement.walls : 0,
+      ambush: !!opt.ambush,
+      ambushPower: attackerSide === 'rebel' ? 2.4 * (1 + 0.15 * (g.upgrades.ambush ?? 0)) : 2,
+      attackerBonus: attackerSide === 'rebel' ? rebelBonus : 1,
+      defenderBonus: attackerSide === 'rebel' ? 1 : rebelBonus,
+      maxRounds: opt.maxRounds,
+      attackerName: sideName(attackers),
+      defenderName: sideName(defenders),
+    },
+    rng,
+  );
+  res.attacker.wounded = Math.max(0, res.attacker.wounded);
+  res.defender.wounded = Math.max(0, res.defender.wounded);
+
+  const report: BattleReport = {
+    id: g.nextBattleId++,
+    turn: g.turn,
+    provinceId,
+    title: opt.title ?? `Battle of ${p.name}`,
+    outcome: res.outcome,
+    attackerSide,
+    ambush: !!opt.ambush,
+    siege: !!opt.siege,
+    attacker: res.attacker,
+    defender: res.defender,
+    rounds: res.rounds,
+    seenByPlayer: false,
+  };
+  g.battles.push(report);
+  if (g.battles.length > 60) g.battles.splice(0, g.battles.length - 60);
+
+  const attackerWon = isWin(res.outcome);
+  const rebelOutcome = attackerSide === 'rebel' ? res.outcome : MIRROR[res.outcome];
+  const rebelWon = isWin(rebelOutcome);
+  const rebelReport = attackerSide === 'rebel' ? res.attacker : res.defender;
+  const crownReport = attackerSide === 'rebel' ? res.defender : res.attacker;
+
+  // Population ledger: the dead are gone; prisoners are dealt with by the victor.
+  g.dead += res.attacker.killed + res.defender.killed;
+  const s = g.rebellion.stats;
+  s.battlesFought++;
+  s.enemiesKilled += crownReport.killed;
+  if (rebelWon) s.battlesWon++;
+
+  // Captured crown soldiers: some take up the rebel cause, the rest are sent home.
+  const rebelDivs = attackerSide === 'rebel' ? attackers : defenders;
+  const crownCaptured = crownReport.captured;
+  if (crownCaptured > 0) {
+    const joiners = rebelWon ? Math.floor(crownCaptured * 0.2) : 0;
+    const target = rebelDivs.find((d) => d.soldiers > 0);
+    if (target && joiners > 0) {
+      addSoldiers(target, joiners, 120);
+      log(g, `${joiners} captured soldiers joined the rebellion.`, 'good');
+    }
+    p.ruralPop += crownCaptured - (target ? joiners : 0);
+  }
+  // Captured rebels are hanged or sent to the mines.
+  g.dead += rebelReport.captured;
+
+  // Renown, alert, sympathy.
+  g.rebellion.renown += rebelWon ? 12 + Math.round(crownReport.killed / 15) : rebelOutcome === 'stalemate' ? 5 : 2;
+  addAlert(g, rebelWon ? B.alertBattleWon : 1);
+  const shift = rebelWon ? 5 : rebelOutcome === 'stalemate' ? 1 : -4;
+  p.sympathy = clamp(p.sympathy + shift, 0, 100);
+  for (const n of neighborsOf(provinceId)) g.provinces[n].sympathy = clamp(g.provinces[n].sympathy + shift * 0.4, 0, 100);
+  p.ruralProsperity = Math.max(0.1, p.ruralProsperity - 0.03);
+  if (opt.siege) p.settlement.prosperity = Math.max(0.1, p.settlement.prosperity - 0.05);
+  g.rebellion.loudThisTurn = g.rebellion.loudThisTurn || rebelDivs.some((d) => d.id === g.rebellion.bandId);
+
+  log(g, `${report.title}: ${OUTCOME_LABEL[rebelOutcome]} for the rebellion.`, 'battle', report.id);
+
+  // Leader's fate.
+  if (bandInvolved && leaderBand) {
+    const routed = rebelReport.result === 'routed' || rebelReport.result === 'destroyed';
+    const escape = 1 - 0.25 * (g.upgrades.escape ?? 0);
+    if (leaderBand.soldiers + leaderBand.wounded <= 0) {
+      if (rng.chance(B.leaderCaptureOnDestroyed * escape)) endRun(g, `${g.rebellion.leader} was captured as the band was destroyed at ${p.name}.`);
+      else log(g, `${g.rebellion.leader} escaped the slaughter at ${p.name}, alone.`, 'bad');
+    } else if (routed && rng.chance(B.leaderCaptureOnRout * escape * (attackerWon && attackerSide === 'crown' ? 1 : 0.6))) {
+      endRun(g, `${g.rebellion.leader} was taken prisoner in the rout at ${p.name}.`);
+    }
+  }
+
+  // Aftermath on the ground.
+  const loserDivs = attackerWon ? defenders : res.outcome === 'stalemate' ? [] : attackers;
+  const loserReport = attackerWon ? res.defender : res.attacker;
+  if (loserReport.result === 'routed' || loserReport.result === 'withdrew') retreat(g, loserDivs, provinceId);
+  if (res.outcome === 'stalemate' && attackerSide === 'crown' && opt.siege === undefined) {
+    // nothing: both stay
+  }
+
+  // Province changes hands?
+  if (attackerSide === 'rebel' && opt.capture && attackerWon && divisionsIn(g, provinceId, 'crown').every((d) => d.soldiers === 0)) {
+    for (const d of divisionsIn(g, provinceId, 'crown')) retreat(g, [d], provinceId);
+    if (p.controller !== 'rebel') {
+      p.controller = 'rebel';
+      s.provincesTaken++;
+      g.rebellion.renown += 25;
+      addAlert(g, B.alertProvinceTaken);
+      log(g, `${p.settlement.name} and the province of ${p.name} now fly the rebel banner!`, 'good');
+    }
+  }
+  if (attackerSide === 'crown' && attackerWon && p.controller === 'rebel' && divisionsIn(g, provinceId, 'rebel').every((d) => d.soldiers === 0)) {
+    p.controller = 'crown';
+    p.sympathy = clamp(p.sympathy - 8, 0, 100);
+    log(g, `The Crown has retaken ${p.name}.`, 'bad');
+  }
+
+  cleanup(g);
+  s.maxProvinces = Math.max(s.maxProvinces, g.provinces.filter((q) => q.controller === 'rebel').length);
+  return report;
+}
+
+/** Defeated forces fall back to a friendly neighbouring province. */
+export function retreat(g: GameState, divs: Division[], from: number): void {
+  for (const d of divs) {
+    if (d.provinceId !== from) continue;
+    if (d.side === 'rebel' && d.kind === 'rebelGarrison') {
+      // Local rebels melt back into the countryside.
+      g.provinces[from].ruralPop += d.soldiers + d.wounded;
+      d.soldiers = 0;
+      d.wounded = 0;
+      continue;
+    }
+    const opts = neighborsOf(from).map((n) => g.provinces[n]);
+    const scored = opts
+      .map((q) => {
+        const enemies = divisionsIn(g, q.id, d.side === 'rebel' ? 'crown' : 'rebel').reduce((a, x) => a + x.soldiers, 0);
+        const friendly = d.side === 'rebel' ? q.sympathy + (q.controller === 'rebel' ? 40 : 0) : 100 - q.sympathy + (q.controller === 'crown' ? 40 : 0);
+        return { q, score: friendly - enemies / 20 + (d.side === 'crown' && q.id === d.homeProvinceId ? 30 : 0) };
+      })
+      .sort((a, b) => b.score - a.score);
+    if (scored.length) d.provinceId = scored[0].q.id;
+    if (d.side === 'crown') d.task = { type: 'return' };
+  }
+}
+
+/** Drop divisions that no longer exist (except the leader's band, which lives while the leader does). */
+export function cleanup(g: GameState): void {
+  const gone = g.divisions.filter((d) => d.soldiers + d.wounded <= 0 && d.id !== g.rebellion.bandId);
+  for (const d of gone) log(g, `${d.name} has ceased to exist.`, d.side === 'rebel' ? 'bad' : 'good');
+  g.divisions = g.divisions.filter((d) => d.soldiers + d.wounded > 0 || d.id === g.rebellion.bandId);
+}
+
+export function endRun(g: GameState, reason: string): void {
+  if (g.status !== 'playing') return;
+  g.status = 'defeat';
+  g.endReason = reason;
+  log(g, reason, 'bad');
+}

@@ -1,0 +1,88 @@
+import { getGeometry } from './world/geometry';
+import type { Division, GameState, LogEntry, Province } from './types';
+import { Rng } from './rng';
+
+export const rngOf = (g: GameState) => new Rng(g);
+
+export function neighborsOf(id: number): number[] {
+  return getGeometry().provinces[id].neighbors;
+}
+
+export function isAdjacent(a: number, b: number): boolean {
+  return neighborsOf(a).includes(b);
+}
+
+/** Shortest path (list of province ids, excluding start). */
+export function path(from: number, to: number): number[] {
+  if (from === to) return [];
+  const prev = new Map<number, number>([[from, -1]]);
+  const q = [from];
+  while (q.length) {
+    const c = q.shift()!;
+    if (c === to) break;
+    for (const n of neighborsOf(c)) if (!prev.has(n)) {
+      prev.set(n, c);
+      q.push(n);
+    }
+  }
+  if (!prev.has(to)) return [];
+  const out: number[] = [];
+  for (let c = to; c !== from; c = prev.get(c)!) out.unshift(c);
+  return out;
+}
+
+export function distance(from: number, to: number): number {
+  return from === to ? 0 : path(from, to).length || Infinity;
+}
+
+export function province(g: GameState, id: number): Province {
+  return g.provinces[id];
+}
+
+export function divisionsIn(g: GameState, provinceId: number, side?: 'crown' | 'rebel'): Division[] {
+  return g.divisions.filter((d) => d.provinceId === provinceId && (!side || d.side === side) && d.soldiers + d.wounded > 0);
+}
+
+export function band(g: GameState): Division | undefined {
+  return g.divisions.find((d) => d.id === g.rebellion.bandId);
+}
+
+export function totalPop(p: Province): number {
+  return p.ruralPop + p.settlement.pop;
+}
+
+export function log(g: GameState, text: string, kind: LogEntry['kind'] = 'info', battleId?: number): void {
+  g.log.push({ turn: g.turn, text, kind, battleId });
+  if (g.log.length > 300) g.log.splice(0, g.log.length - 300);
+}
+
+export function clamp(v: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+export function addAlert(g: GameState, amount: number): void {
+  const quiet = 1 - 0.08 * (g.upgrades.quiet ?? 0);
+  g.kingdom.alert = clamp(g.kingdom.alert + amount * quiet, 0, 100);
+}
+
+/** Remove a number of people from a province's population (rural first or settlement first). */
+export function takePop(p: Province, n: number, preferSettlement = false): number {
+  let left = Math.max(0, Math.floor(n));
+  const takeFrom = (key: 'rural' | 'settlement') => {
+    const have = key === 'rural' ? p.ruralPop : p.settlement.pop;
+    const t = Math.min(have, left);
+    if (key === 'rural') p.ruralPop -= t;
+    else p.settlement.pop -= t;
+    left -= t;
+  };
+  if (preferSettlement) {
+    takeFrom('settlement');
+    takeFrom('rural');
+  } else {
+    takeFrom('rural');
+    takeFrom('settlement');
+  }
+  return Math.floor(n) - left;
+}
+
+export const fmt = (n: number) => Math.round(n).toLocaleString('en-US');

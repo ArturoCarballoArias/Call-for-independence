@@ -1,0 +1,144 @@
+import { create } from 'zustand';
+import { endTurn, newGame, SAVE_VERSION } from '../engine/game';
+import { buyUpgrade, newMeta, settleRun } from '../engine/meta';
+import { perform, type RebelAction } from '../engine/rebellion';
+import type { GameState, Meta } from '../engine/types';
+
+const SAVE_KEY = 'cfi.save.v1';
+const META_KEY = 'cfi.meta.v1';
+
+export type Screen = 'menu' | 'newRun' | 'game' | 'legacy' | 'settings' | 'gameOver';
+export type Tab = 'map' | 'divisions' | 'log';
+
+function load<T>(key: string): T | null {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+function save(key: string, value: unknown): void {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* storage full or unavailable: play on without saving */
+  }
+}
+
+interface Store {
+  screen: Screen;
+  tab: Tab;
+  game: GameState | null;
+  meta: Meta;
+  selected: number | null;
+  /** Battle reports waiting to be shown, oldest first. */
+  reportQueue: number[];
+  toast: string | null;
+  lastLegacy: number;
+  go: (s: Screen) => void;
+  setTab: (t: Tab) => void;
+  select: (id: number | null) => void;
+  startRun: (provinceId: number) => void;
+  act: (a: RebelAction) => void;
+  nextWeek: () => void;
+  openReport: (id: number) => void;
+  closeReport: () => void;
+  buy: (id: string) => void;
+  abandon: () => void;
+  eraseAll: () => void;
+  clearToast: () => void;
+}
+
+const savedGame = load<GameState>(SAVE_KEY);
+
+export const useGame = create<Store>((set, get) => {
+  const finishIfOver = (g: GameState) => {
+    if (g.status === 'playing') return false;
+    const meta = structuredClone(get().meta);
+    const pts = settleRun(meta, g);
+    save(META_KEY, meta);
+    save(SAVE_KEY, null);
+    // Let the player read the battle that decided it before the curtain falls.
+    set({ meta, lastLegacy: pts, screen: get().reportQueue.length ? 'game' : 'gameOver' });
+    return true;
+  };
+
+  return {
+    screen: 'menu',
+    tab: 'map',
+    game: savedGame && savedGame.version === SAVE_VERSION && savedGame.status === 'playing' ? savedGame : null,
+    meta: load<Meta>(META_KEY) ?? newMeta(),
+    selected: null,
+    reportQueue: [],
+    toast: null,
+    lastLegacy: 0,
+
+    go: (screen) => set({ screen, selected: null }),
+    setTab: (tab) => set({ tab }),
+    select: (selected) => set({ selected }),
+
+    startRun: (provinceId) => {
+      const g = newGame(provinceId, get().meta.upgrades, (Date.now() ^ (Math.random() * 1e9)) | 0);
+      save(SAVE_KEY, g);
+      set({ game: g, screen: 'game', tab: 'map', selected: provinceId, reportQueue: [] });
+    },
+
+    act: (a) => {
+      const cur = get().game;
+      if (!cur) return;
+      const g = structuredClone(cur);
+      const res = perform(g, a);
+      if (!res.ok) {
+        set({ toast: res.message });
+        return;
+      }
+      save(SAVE_KEY, g);
+      set({ game: g, toast: res.battleId ? null : res.message, reportQueue: res.battleId ? [res.battleId] : [] });
+      finishIfOver(g);
+    },
+
+    nextWeek: () => {
+      const cur = get().game;
+      if (!cur) return;
+      const g = structuredClone(cur);
+      const firstNew = g.nextBattleId;
+      endTurn(g);
+      const fresh = g.battles.filter((b) => b.id >= firstNew).map((b) => b.id);
+      save(SAVE_KEY, g);
+      set({ game: g, reportQueue: fresh, toast: fresh.length ? null : `Week ${g.turn} begins.` });
+      finishIfOver(g);
+    },
+
+    openReport: (id) => set({ reportQueue: [id] }),
+    closeReport: () =>
+      set((s) => {
+        const reportQueue = s.reportQueue.slice(1);
+        const over = !reportQueue.length && s.game && s.game.status !== 'playing';
+        return { reportQueue, ...(over ? { screen: 'gameOver' as const } : {}) };
+      }),
+
+    buy: (id) => {
+      const meta = structuredClone(get().meta);
+      if (buyUpgrade(meta, id)) {
+        save(META_KEY, meta);
+        set({ meta });
+      }
+    },
+
+    abandon: () => {
+      save(SAVE_KEY, null);
+      set({ game: null, screen: 'menu' });
+    },
+
+    eraseAll: () => {
+      save(SAVE_KEY, null);
+      save(META_KEY, null);
+      set({ game: null, meta: newMeta(), screen: 'menu' });
+    },
+
+    clearToast: () => set({ toast: null }),
+  };
+});
