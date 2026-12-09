@@ -3,7 +3,7 @@ import { payer } from './economy';
 import { powerOf, qualityOf } from './experience';
 import type { RebelAction } from './rebellion';
 import type { AmbushGoal, Division, GameState, PendingAttack, Terrain } from './types';
-import { clamp, divisionsAt, hasPerk, isExposed } from './util';
+import { clamp, divisionsAt, hasPerk, isExposed, strongholdOf } from './util';
 import { rebelPowerBonus, type EngageOptions } from './war';
 
 /**
@@ -19,7 +19,10 @@ export interface BattlePlan {
   spotChance?: number;
 }
 
-const crownAt = (g: GameState, pid: number, place: Division['location']) => divisionsAt(g, pid, place, 'crown').filter((d) => d.soldiers > 0);
+/** Crown units able to fight in a place (those holding out in a stronghold only fight if it is stormed). */
+const crownAt = (g: GameState, pid: number, place: Division['location']) => divisionsAt(g, pid, place, 'crown').filter((d) => d.soldiers > 0 && d.fortified === undefined);
+/** Crown units holding out in a settlement's stronghold. */
+export const holdingOut = (g: GameState, pid: number) => divisionsAt(g, pid, 'settlement', 'crown').filter((d) => d.soldiers > 0 && d.fortified !== undefined);
 
 /** 0 for a Green band, 1 for an Elite one: how much experience helps in ambushes and retreats. */
 export function skillOf(d: Division): number {
@@ -89,8 +92,9 @@ export function applyAmbushReward(g: GameState, t: Division, reward: { coin: num
   g.rebellion.coin += reward.coin;
   if (reward.burned > 0) {
     t.morale = clamp(t.morale - B.burnMorale, 5, 100);
-    // Without food or powder the column turns back to resupply.
+    // Without food or powder a column turns back to resupply; a unit at home cannot refill its ranks for a while.
     if (t.task.type !== 'home') t.task = { type: 'return' };
+    else t.unsupplied = B.burnUnsupplied;
   }
 }
 
@@ -113,6 +117,12 @@ export function battlePlan(g: GameState, b: Division, a: RebelAction): BattlePla
       }
       if (p.controller === 'crown') {
         const defenders = crownAt(g, p.id, 'settlement');
+        const keep = holdingOut(g, p.id);
+        if (!defenders.length && keep.length) {
+          // Only the stronghold still holds out: storm it.
+          const st = strongholdOf(p);
+          return { attackers: [b], defenders: keep, provinceId: p.id, opt: { siege: true, walls: st.walls, capture: true, title: `Storming the ${st.name} of ${s.name}` } };
+        }
         if (!defenders.length) return null;
         // Striking from inside the walls, unseen, is a rising in the streets: no walls, and surprise.
         const inside = b.location === 'settlement';
@@ -137,7 +147,8 @@ export function battlePlan(g: GameState, b: Division, a: RebelAction): BattlePla
         attackers: [b],
         defenders: [t],
         provinceId: t.provinceId,
-        opt: { ambush: true, hitAndRun: true, maxRounds: B.ambushRounds, reach: ambushReach(g, b), killShare: goal === 'kill' ? B.ambushKillShare : undefined, title: `Ambush at ${g.provinces[t.provinceId].name}` },
+        // Inside a town there is no column strung out on a road: the surprise is that of a rising.
+        opt: { ambush: true, hitAndRun: true, rising: t.location === 'settlement', maxRounds: B.ambushRounds, reach: ambushReach(g, b), killShare: goal === 'kill' ? B.ambushKillShare : undefined, title: t.location === 'settlement' ? `Strike in ${g.provinces[t.provinceId].settlement.name}` : `Ambush at ${g.provinces[t.provinceId].name}` },
         spotChance: ambushSpotChance(g, b, t),
       };
     }

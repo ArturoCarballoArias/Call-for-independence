@@ -48,6 +48,18 @@ are approved._
     garrison is ready and you fight without surprise.
   - The dialog shows both cases and the overall chance to take the town. An even rising in a neutral town wins about
     6 times in 10; against twice your numbers, about 1 in 15.
+- **Holding out.** Defenders routed in their own streets by an enemy already inside (after a rising, a strike or a raid
+  from within) no longer flee the province. They fall back into the town's stronghold: the citadel of the capital, the
+  castle of a city, the armoury of a town, the old church of a village. While **fortified**:
+  - they can't be ambushed or attacked as a unit, and the town stays the Crown's until you **storm** the stronghold
+    (the sheet shows "Storm the castle"; the stronghold has walls even in a village);
+  - each week about 8% of them die of hunger and sickness or come over to you, so waiting them out works, if the
+    Crown gives you time; a handful too small to hold gives up;
+  - they come out once no enemy is left inside.
+  An assault from outside still drives a beaten garrison out of the town, walls or not.
+- **Ambushes:** a sprung ambush never runs down the enemy: a broken column only loses its stragglers, and no one is
+  taken prisoner. Striking a unit inside a town uses the surprise of a rising, not of a roadside ambush. Burning the
+  stores of a unit at home no longer sends it away: it stays, but can't refill its ranks for 3 weeks.
 - Estimates never show 100% or 0%: they show "over 95%" or "under 5%".
 - **Division details.** Tap any division: men, wounded, how many wounded return or may die next week, what resting would
   heal, wages, morale, XP to the next tier and, for bands, visibility. Crown divisions show only what scouts can see.
@@ -55,7 +67,7 @@ are approved._
   too (a little more than before), including units left with only wounded.
 - Map: a red ring marks an exposed band, a small square a band inside a settlement.
 - The main menu shows the version number (read from `package.json` at build time).
-- Save format version 3. Older saves are converted automatically.
+- Save format version 4. Older saves are converted automatically.
 - While under review, pushes to this branch also deploy to GitHub Pages (this replaces the live site until `main`
   is pushed again). The extra trigger in `.github/workflows/pages.yml` must be removed before merging.
 - **Harder first runs (the rebirth matters).** Without upgrades, a run is meant to end within a few dozen weeks:
@@ -72,8 +84,8 @@ are approved._
     **Shadows** also makes ambushes harder to spot and talk of you fade faster; **Quiet Work** also slows the alert floor
     and makes exposure fade faster; **Escape Routes** also makes retreats fail less often.
   - Legacy rewards deeds more than survival: weeks survived ×0.5, battles won ×8, provinces taken ×30.
-  - Balance bots (30 runs each, first run / all upgrades): cautious median 43 / 176 weeks, raider 11 / 35 weeks; no
-    wins. Maxed raiders earn about 40× the legacy of a first run.
+  - Balance bots (30 runs each, first run / all upgrades): cautious median 43 / 194 weeks, raider 11 / 27 weeks; no
+    wins. Maxed raiders earn about 30× the legacy of a first run.
 
 ## 1.0.4: Fix for a white screen on some phones
 

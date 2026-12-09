@@ -141,6 +141,16 @@ public/icon.svg              app icon
   column can be hit (`ambushReach`) and the reward grow with the band's experience and the Ambush Doctrine upgrade.
   `skillOf(d)` (0 green to 1 elite) and `xpCare(d)` in `plans.ts` are how experience enters these odds.
   `attack` with a `targetId` is the open "Battle" choice. Lie in wait still triggers a full-length ambush.
+- **Holding out** (`Division.fortified` = weeks, undefined when not): defenders routed or driven back inside their own
+  settlement by an enemy that was already inside (a rising, a strike or raid from within; never a siege or an assault
+  from the outskirts) fall back into the stronghold (`strongholdOf()`: citadel/castle/armoury/old church, walls 1–3)
+  instead of fleeing. Crown units do this only in their home province, rebels only as garrisons. A fortified unit can't be
+  ambushed or attacked as a unit, doesn't fight raids, sally, attack or refill, and keeps the town from changing hands.
+  `attack` then means storming it (`opt.walls`). Each week `holdOut()` (in `war.ts`) takes `B.holdoutLoss` of its men:
+  `B.holdoutDefect` of them join the enemy inside, the rest die; at `B.holdoutSurrender` men or fewer it gives up (men go
+  back to the town). It comes out when no enemy is left inside. A sprung ambush never pursues: a broken column only
+  loses stragglers. An ambush on a unit inside a town uses the rising surprise. Burning a home unit's stores sets
+  `Division.unsupplied` (weeks without refilling) instead of sending it away.
 - **Crown intel** is kept for each band: `g.intel.sightings[bandId] = { provinceId, age }`. Exposed or loud bands are
   sighted; otherwise detection is a roll based on alert, sympathy, terrain, size, stance and exposure. A sighting
   expires after 4 weeks. The UI's "Noticed" label counts a sighting only if it is in the band's current province.
@@ -168,7 +178,7 @@ public/icon.svg              app icon
    neighbouring states join at `huntRegional`, the King's elite at `huntRoyal`) → crown armies move one province
    (ambushes by bands lying in wait come first, then retakes, then searches for bands, then attacks on exposed bands
    and garrison sallies; attacks on bands are queued in `pendingAttacks`) → refill and reinforce → scout reports.
-3. Economy (`runEconomy`), healing and morale (`recover`), prosperity recovery, `cleanup` (removes empty divisions).
+3. Economy (`runEconomy`), healing and morale (`recover`), units holding out (`holdOut`), prosperity recovery, `cleanup` (removes empty divisions).
 4. Alert falls if no band was loud. Victory if the capital is rebel-held.
 5. `turn++`, exposure decays (except for bands under attack), reset actions, stances and `loud`, then `checkLevelUp`.
 
@@ -204,7 +214,7 @@ renown, alert, sympathy, retreats, capture of provinces, and the leader's fate.
 ## Saves
 
 - `localStorage['cfi.save.v1']`: the current `GameState` (the key name is historical; the format version is
-  `GameState.version`, currently `SAVE_VERSION = 3`). `localStorage['cfi.meta.v1']`: `Meta`.
+  `GameState.version`, currently `SAVE_VERSION = 4`). `localStorage['cfi.meta.v1']`: `Meta`.
 - **If you change the shape of `GameState`, bump `SAVE_VERSION` and add a step to `migrate()` in `game.ts`, plus a
   test in `tests/perks.test.ts` (see "save migration").** Finished runs are not resumed.
 
@@ -218,8 +228,8 @@ After changing balance, run `npx vitest run tests/balance.test.ts --silent=false
 |---|---|---|---|
 | First run, cautious bot | 0 | ~43 | ~33 |
 | First run, raider bot | 0 | ~11 | ~20 |
-| All upgrades maxed, cautious | 0 | ~176 | ~413 |
-| All upgrades maxed, raider | 0 | ~35 | ~827 |
+| All upgrades maxed, cautious | 0 | ~194 | ~465 |
+| All upgrades maxed, raider | 0 | ~27 | ~640 |
 
 The bots are simple, so treat these as relative numbers, not as how a human will do. Legacy rewards deeds (battles won
 ×8, provinces taken ×30) more than weeks survived (×0.5), so hiding for a long time earns little. All upgrades cost about

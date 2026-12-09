@@ -84,7 +84,7 @@ export function Confirm({ game, a }: { game: GameState; a: RebelAction }) {
   const fc = useMemo(() => (a.type === 'recruit' || a.type === 'enterSettlement' ? null : forecastAction(game, final)), [game, a, goal]); // eslint-disable-line react-hooks/exhaustive-deps
   const why = blocked(game, final);
   const target = a.type === 'ambush' || (a.type === 'attack' && a.targetId !== undefined) ? game.divisions.find((d) => d.id === a.targetId) : null;
-  const title = target ? `${a.type === 'ambush' ? 'Ambush' : 'Battle with'} ${target.name}` : a.type === 'attack' ? (b.location === 'settlement' ? `Rise in ${p.settlement.name}` : `Assault ${p.settlement.name}`) : TITLES[a.type] ?? 'Confirm';
+  const title = target ? `${a.type === 'ambush' ? 'Ambush' : 'Battle with'} ${target.name}` : a.type === 'attack' && fc?.plan.opt.walls !== undefined ? fc.plan.opt.title! : a.type === 'attack' ? (b.location === 'settlement' ? `Rise in ${p.settlement.name}` : `Assault ${p.settlement.name}`) : TITLES[a.type] ?? 'Confirm';
 
   return (
     <div className="backdrop" onClick={cancelConfirm}>
@@ -183,7 +183,12 @@ export function Confirm({ game, a }: { game: GameState; a: RebelAction }) {
             <>
               <ForecastBox f={fc.battle} rebelsAttack rebelName={b.name} crownName={fc.plan.defenders.length === 1 ? fc.plan.defenders[0].name : `${fc.plan.defenders.length} units`} />
               {a.type === 'attack' && a.targetId !== undefined && <div className="tiny muted" style={{ marginTop: 6 }}>A full battle to beat them and drive them off. No surprise, no risk of being spotted.</div>}
-              {fc.plan.opt.siege && <div className="tiny muted" style={{ marginTop: 6 }}>The defenders fight behind walls.</div>}
+              {fc.plan.opt.walls !== undefined && (
+                <div className="tiny muted" style={{ marginTop: 6 }}>
+                  They fight from behind stout doors and walls. Every week they hold out, some die and some come over to you: waiting is safer, if the Crown gives you time.
+                </div>
+              )}
+              {fc.plan.opt.siege && fc.plan.opt.walls === undefined && <div className="tiny muted" style={{ marginTop: 6 }}>The defenders fight behind walls.</div>}
               {fc.plan.opt.maxRounds && <div className="tiny muted" style={{ marginTop: 6 }}>A raid is a short skirmish. If it is beaten off you take no loot.</div>}
             </>
           )}

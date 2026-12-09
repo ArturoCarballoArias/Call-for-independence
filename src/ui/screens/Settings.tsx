@@ -24,7 +24,8 @@ export function Settings() {
             settlement takes an action. You can walk into your own towns, and a hidden band can try to <b>sneak into</b> a Crown
             town to raid its stores or rise up against the garrison from inside, where its walls do not help it. Surprise wins the
             first blows, but the garrison knows its streets, the townsfolk help whoever they favour, and in a loyal town someone
-            may betray the plot.
+            may betray the plot. A garrison beaten in its own streets falls back into its stronghold: storm it to take the town, or
+            wait while hunger and desertion thin it out.
           </p>
           <p>
             <b>Recruit</b> where people sympathise with you, <b>agitate</b> to win them over, <b>raid</b> for coin, and

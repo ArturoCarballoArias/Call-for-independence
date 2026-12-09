@@ -66,7 +66,7 @@ function findChance(g: GameState, b: Division, wanted: boolean): number {
 
 /** Divisions a commander may send out. Governors keep one division at their seat when they can. */
 function available(g: GameState, filter: (d: Division) => boolean): Division[] {
-  const free = g.divisions.filter((d) => isField(d) && d.task.type === 'home' && d.soldiers >= d.targetStrength * 0.45 && d.provinceId === d.homeProvinceId && filter(d));
+  const free = g.divisions.filter((d) => isField(d) && d.fortified === undefined && d.task.type === 'home' && d.soldiers >= d.targetStrength * 0.45 && d.provinceId === d.homeProvinceId && filter(d));
   return free.filter((d) => {
     if (d.kind !== 'stateDivision') return true;
     const st = g.states[d.stateId!];
@@ -271,14 +271,14 @@ export function moveAndFight(g: GameState): void {
     const p = g.provinces[b.provinceId];
     const ours = divisionsAt(g, p.id, b.location, 'rebel').filter((d) => d.soldiers > 0 && (d.id === b.id || d.kind === 'rebelGarrison'));
     const estimate = powerOf(ours) * rng.range(0.8, 1.25);
-    const same = divisionsAt(g, p.id, b.location, 'crown').filter((d) => d.soldiers > 0 && !busy.has(d.id));
+    const same = divisionsAt(g, p.id, b.location, 'crown').filter((d) => d.soldiers > 0 && !busy.has(d.id) && d.fortified === undefined);
     if (same.length && powerOf(same) >= estimate * B.attackRatio) {
       queue(b, same, b.location, false, false);
       continue;
     }
     // A garrison may leave its walls to crush a band camped outside, leaving the town thinly held.
     if (b.location === 'outskirts' && p.controller === 'crown') {
-      const inside = divisionsAt(g, p.id, 'settlement', 'crown').filter((d) => d.soldiers > 0 && !busy.has(d.id) && d.task.type === 'home');
+      const inside = divisionsAt(g, p.id, 'settlement', 'crown').filter((d) => d.soldiers > 0 && !busy.has(d.id) && d.task.type === 'home' && d.fortified === undefined);
       if (inside.length && powerOf([...inside, ...same]) >= estimate * B.sallyRatio) {
         for (const d of inside) d.task = { type: 'return' };
         queue(b, [...same, ...inside], 'outskirts', false, true);
@@ -295,6 +295,8 @@ export function replenish(g: GameState): void {
 
   for (const d of g.divisions) {
     if (d.side !== 'crown' || d.provinceId !== d.homeProvinceId || d.task.type !== 'home') continue;
+    // Holed up in a stronghold, or with its stores burned: no new men get in.
+    if (d.fortified !== undefined || d.unsupplied) continue;
     const who = payer(d) as number | 'crown';
     crownRecruit(g, d, treasuries.get(who)!);
   }

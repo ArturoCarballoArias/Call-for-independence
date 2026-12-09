@@ -1,5 +1,6 @@
 import type { Division, GameState } from '../engine/types';
 import { B } from '../engine/balance';
+import { strongholdOf } from '../engine/util';
 
 export const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 export const short = (n: number) => (n >= 10000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : `${Math.round(n)}`);
@@ -22,6 +23,8 @@ export function sideColor(g: GameState, d: Division): string {
 }
 
 export function taskLabel(g: GameState, d: Division): string | null {
+  if (d.fortified !== undefined) return `Fortified in the ${strongholdOf(g.provinces[d.provinceId]).name}${d.fortified ? ` · week ${d.fortified}` : ''}`;
+  if (d.unsupplied && d.task.type === 'home') return `Stores burned · cannot refill for ${d.unsupplied} week${d.unsupplied > 1 ? 's' : ''}`;
   switch (d.task.type) {
     case 'hunt':
       return `Hunting rebels → ${g.provinces[d.task.targetProvinceId].name}`;

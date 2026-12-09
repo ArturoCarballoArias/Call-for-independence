@@ -67,6 +67,12 @@ export const B = {
   risingHome: 1.2, // the garrison knows the streets: from round 2, or from the start if the plot leaked
   risingTown: 0.12, // townsfolk help whoever they favour: ±12% at sympathy 0 or 100
   risingFortune: 1.0, // street fighting is chaotic: a wider spread of luck than a field battle (0.35)
+  // Holding out: a unit routed in its own streets falls back into the stronghold.
+  holdoutLoss: 0.08, // share of a fortified unit lost each week to hunger, sickness and desertion
+  holdoutDefect: 0.5, // of those, the share who go over to the enemy inside the town (the rest die)
+  holdoutMorale: 6, // morale lost each week holed up
+  holdoutSurrender: 6, // a fortified unit this small gives up
+  burnUnsupplied: 3, // weeks a unit whose stores burned at home cannot refill
   risingLeak: 0.14, // chance the plot is betrayed, before town loyalty, band size and experience
   pursuitFind: 0.7, // searching right after a forced march on a fresh trail
   cordonRegional: 2, // extra hunting columns sent to provinces around a sighting at regional alert

@@ -4,7 +4,7 @@ import { provinceIncome } from '../../engine/economy';
 import { forecastRecruit } from '../../engine/forecast';
 import { blocked, isFreeMove, MAX_BANDS, type RebelAction } from '../../engine/rebellion';
 import type { Division, GameState, Place } from '../../engine/types';
-import { activeBand, divisionsAt, hasPerk, isAdjacent, isExposed, rebelBands, the } from '../../engine/util';
+import { activeBand, divisionsAt, hasPerk, isAdjacent, isExposed, rebelBands, strongholdOf, the } from '../../engine/util';
 import { useGame } from '../../store/game';
 import { exposureStatus, fmt, pct, short, visibilityLines } from '../format';
 import { DivisionRow } from '../panels/DivisionRow';
@@ -30,7 +30,9 @@ export function ProvinceSheet({ game, id }: { game: GameState; id: number }) {
   const sname = p.settlement.name;
   const sort = (ds: Division[]) => ds.sort((a, c) => (a.side === c.side ? c.soldiers - a.soldiers : a.side === 'rebel' ? -1 : 1));
   const at = (place: Place) => sort(divisionsAt(game, id, place));
-  const crownAt = (place: Place) => divisionsAt(game, id, place, 'crown').filter((d) => d.soldiers > 0);
+  const crownAt = (place: Place) => divisionsAt(game, id, place, 'crown').filter((d) => d.soldiers > 0 && d.fortified === undefined);
+  const keepMen = divisionsAt(game, id, 'settlement', 'crown').filter((d) => d.soldiers > 0 && d.fortified !== undefined).reduce((a, d) => a + d.soldiers, 0);
+  const keep = strongholdOf(p).name;
   const marching = crownAt('outskirts').filter((d) => d.command !== 'garrison' && d.task.type !== 'home');
   const enemiesWithMe = here ? crownAt(b.location) : [];
   const garrisonHere = divisionsAt(game, id, b.location, 'rebel').find((d) => d.kind === 'rebelGarrison' || (d.kind === 'rebelBand' && d.id !== b.id && d.id !== game.rebellion.bandId));
@@ -151,7 +153,10 @@ export function ProvinceSheet({ game, id }: { game: GameState; id: number }) {
               )}
               {p.controller === 'crown' && !inside && <A a={{ type: 'raidCountryside' }} title="Raid outskirts" sub={outskirtsMen ? `${fmt(outskirtsMen)} soldiers about` : 'Coin, but locals suffer'} confirm />}
               {p.controller === 'crown' && <A a={{ type: 'raidSettlement' }} title={`Raid ${KIND[p.settlement.kind].toLowerCase()}`} sub={settlementMen ? `${fmt(settlementMen)} defenders` : 'Undefended'} confirm />}
-              {p.controller === 'crown' && (
+              {p.controller === 'crown' && settlementMen === 0 && keepMen > 0 && (
+                <A a={{ type: 'attack' }} title={`Storm the ${keep}`} sub={`${fmt(keepMen)} holding out · or wait them out`} confirm />
+              )}
+              {p.controller === 'crown' && !(settlementMen === 0 && keepMen > 0) && (
                 <A
                   a={{ type: 'attack' }}
                   title={inside ? `Rise in ${sname}` : `Assault ${sname}`}

@@ -3,7 +3,7 @@ import { fight, isWin, MIRROR, OUTCOME_LABEL, type BattleOptions } from './battl
 import { addSoldiers, MAX_XP, tierOf } from './experience';
 import { renownLevel } from './recruitment';
 import type { BattleReport, Division, GameState } from './types';
-import { addAlert, band, clamp, divisionsIn, hasPerk, log, neighborsOf, rngOf, the } from './util';
+import { addAlert, band, clamp, divisionsAt, divisionsIn, hasPerk, log, neighborsOf, rngOf, strongholdOf, the, The } from './util';
 
 export function rebelPowerBonus(g: GameState): number {
   return 1 + 0.05 * (g.upgrades.tactician ?? 0) + 0.03 * renownLevel(g.rebellion.renown);
@@ -28,6 +28,8 @@ export interface EngageOptions {
   killShare?: number;
   /** Rebels rising inside a Crown settlement: a milder surprise, the garrison knows the streets, the townsfolk take sides. */
   rising?: boolean;
+  /** Storming a stronghold: these walls instead of the settlement's. */
+  walls?: number;
   title?: string;
 }
 
@@ -44,7 +46,7 @@ export function battleOptions(g: GameState, attackers: Division[], defenders: Di
     : {};
   return {
     terrain: p.terrain,
-    walls: opt.siege ? p.settlement.walls : 0,
+    walls: opt.walls ?? (opt.siege ? p.settlement.walls : 0),
     ambush: !!opt.ambush,
     ambushPower: attackerSide === 'rebel' ? 2.4 * (1 + 0.15 * (g.upgrades.ambush ?? 0)) : 2,
     attackerBonus: (attackerSide === 'rebel' ? rebelBonus : 1) * (1 + town),
@@ -165,7 +167,18 @@ export function engage(g: GameState, attackers: Division[], defenders: Division[
   // Aftermath on the ground.
   const loserDivs = attackerWon ? defenders : res.outcome === 'stalemate' ? [] : attackers;
   const loserReport = attackerWon ? res.defender : res.attacker;
-  if (loserReport.result === 'routed' || loserReport.result === 'withdrew') retreat(g, loserDivs, provinceId);
+  if (loserReport.result === 'routed' || loserReport.result === 'withdrew') {
+    // Beaten in their own streets by an enemy already inside, defenders fall back into the stronghold instead of fleeing.
+    const holder = p.controller;
+    const winners = loserDivs === attackers ? defenders : attackers;
+    const fromInside = winners.every((d) => d.location === 'settlement');
+    const holdOut = fromInside && !opt.siege && opt.walls === undefined ? loserDivs.filter((d) => d.location === 'settlement' && d.side === holder && d.soldiers > 0 && (d.side === 'crown' ? d.homeProvinceId === provinceId : d.kind === 'rebelGarrison')) : [];
+    for (const d of holdOut) {
+      d.fortified ??= 0;
+      log(g, `${The(d.name)} fell back into the ${strongholdOf(p).name} of ${p.settlement.name} and barred the doors.`, d.side === 'crown' ? 'good' : 'bad');
+    }
+    retreat(g, loserDivs.filter((d) => !holdOut.includes(d)), provinceId);
+  }
 
   // Province changes hands?
   if (attackerSide === 'rebel' && opt.capture && attackerWon && divisionsIn(g, provinceId, 'crown').every((d) => d.soldiers === 0)) {
@@ -215,6 +228,42 @@ export function retreat(g: GameState, divs: Division[], from: number): void {
     d.location = 'outskirts';
     if (d.kind === 'rebelBand') d.exposure = Math.round((d.exposure ?? 0) * B.exposeCarryOnRetreat);
     if (d.side === 'crown') d.task = { type: 'return' };
+    delete d.fortified;
+  }
+}
+
+/**
+ * Units holding out in a stronghold: each week some die and some slip over to the enemy in the streets. When no enemy is
+ * left inside they come out; a handful too small to hold gives up.
+ */
+export function holdOut(g: GameState): void {
+  for (const d of g.divisions) {
+    if (d.fortified === undefined) continue;
+    const p = g.provinces[d.provinceId];
+    const foe = d.side === 'crown' ? 'rebel' : 'crown';
+    const enemies = divisionsAt(g, d.provinceId, 'settlement', foe).filter((x) => x.soldiers > 0);
+    const where = `the ${strongholdOf(p).name} of ${p.settlement.name}`;
+    if (!enemies.length || d.location !== 'settlement') {
+      delete d.fortified;
+      if (d.soldiers > 0) log(g, `${The(d.name)} came out of ${where}.`);
+      continue;
+    }
+    d.fortified++;
+    d.morale = clamp(d.morale - B.holdoutMorale, 5, 100);
+    const lost = Math.min(d.soldiers, Math.max(1, Math.round(d.soldiers * B.holdoutLoss)));
+    const over = Math.round(lost * B.holdoutDefect);
+    d.soldiers -= lost;
+    g.dead += lost - over;
+    if (over > 0) addSoldiers(enemies[0], over, d.xp);
+    if (d.soldiers > 0 && d.soldiers <= B.holdoutSurrender) {
+      // Too few to hold: they open the doors. The men go home; the wounded are carried out.
+      p.settlement.pop += d.soldiers + d.wounded;
+      d.soldiers = 0;
+      d.wounded = 0;
+      log(g, `The last of ${the(d.name)} gave up ${where}.`, d.side === 'crown' ? 'good' : 'bad');
+    } else if (over > 0 || lost > over) {
+      log(g, `Holding out in ${where}, ${the(d.name)} lost ${lost} men${over ? `; ${over} went over to ${the(enemies[0].name)}` : ''}.`, d.side === 'crown' ? 'good' : 'bad');
+    }
   }
 }
 

@@ -143,6 +143,14 @@ describe('save migration', () => {
     expect(band(m)!.stance).toBe('hidden');
     endTurn(m); // still playable
   });
+  it('upgrades a version 3 save (no unit holding out yet)', () => {
+    const old = structuredClone(newGame(10, {}, 12)) as any;
+    old.version = 3;
+    const m = migrate(old)!;
+    expect(m.version).toBe(SAVE_VERSION);
+    expect(m.divisions.every((d) => d.fortified === undefined && !d.unsupplied)).toBe(true);
+    endTurn(m);
+  });
   it('rejects finished or broken saves', () => {
     expect(migrate(null)).toBeNull();
     expect(migrate({ status: 'defeat', version: 2 })).toBeNull();

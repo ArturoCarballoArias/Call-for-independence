@@ -209,10 +209,15 @@ export function fight(attackers: Division[], defenders: Division[], o: BattleOpt
     rounds.push(
       routed
         ? `${loserName} break and flee. ${winnerName} pursue, cutting down or capturing ${n + abandoned} more.`
-        : `${loserName} withdraw in good order, losing ${n + abandoned} in the retreat.`,
+        : `${loserName} fall back, losing ${n + abandoned} in the retreat.`,
     );
   };
-  if (A.state === 'routed') pursue(A, D, true, o.defenderName, o.attackerName);
+  if (o.hitAndRun && A.state !== 'routed' && (D.state === 'routed' || D.state === 'withdrew')) {
+    // Ambushers melt away: they never stay to run down a broken column.
+    // Only stragglers are cut down: a light pursuit, whether the column broke or fell back.
+    pursue(D, A, false, o.attackerName, o.defenderName);
+    rounds[rounds.length - 1] += ` ${o.attackerName} vanish before they can rally.`;
+  } else if (A.state === 'routed') pursue(A, D, true, o.defenderName, o.attackerName);
   else if (A.state === 'withdrew') pursue(A, D, false, o.defenderName, o.attackerName);
   else if (D.state === 'routed') pursue(D, A, true, o.attackerName, o.defenderName);
   else if (D.state === 'withdrew') pursue(D, A, false, o.attackerName, o.defenderName);
@@ -228,7 +233,7 @@ export function fight(attackers: Division[], defenders: Division[], o: BattleOpt
   else if (A.state === 'withdrew') outcome = 'repulsed';
   else if (hitRun) outcome = 'ambush_success';
   else outcome = 'stalemate';
-  if (hitRun) A.state = 'withdrew';
+  if (o.hitAndRun && A.state === 'fighting') A.state = 'withdrew';
 
   // Experience: everyone who survives learns; more from beating better men.
   const attackerWon = isWin(outcome);

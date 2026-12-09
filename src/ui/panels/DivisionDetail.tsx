@@ -1,4 +1,6 @@
+import { B } from '../../engine/balance';
 import { divisionOutlook } from '../../engine/outlook';
+import { strongholdOf } from '../../engine/util';
 import type { GameState } from '../../engine/types';
 import { useGame } from '../../store/game';
 import { exposureStatus, fmt, ownerLabel, placeLabel, taskLabel, visibilityLines } from '../format';
@@ -45,6 +47,12 @@ export function DivisionDetail({ game, id }: { game: GameState; id: number }) {
             <span className={`tier ${o.tier}`}>{o.tier}</span>
           </div>
 
+          {d.fortified !== undefined && (
+            <div className="small" style={{ marginTop: 8 }}>
+              Holding out in the {strongholdOf(game.provinces[d.provinceId]).name}. It cannot be ambushed: the town is only taken by storming it. Each
+              week about {Math.round(B.holdoutLoss * 100)}% of its men die or go over to the enemy in the streets, and a handful gives up.
+            </div>
+          )}
           <div className="stats3">
             <div>
               <div className="v">{fmt(d.soldiers)}</div>

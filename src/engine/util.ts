@@ -118,6 +118,12 @@ export function takePop(p: Province, n: number, preferSettlement = false): numbe
 export const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 
 /** "the X" unless the name already starts with "The" (e.g. "The Royal Guard"). */
+/** The building a settlement's defenders fall back into, and how hard it is to storm (walls 1–3). */
+export function strongholdOf(p: Province): { name: string; walls: number } {
+  const name = { capital: 'citadel', city: 'castle', town: 'armoury', village: 'old church' }[p.settlement.kind];
+  return { name, walls: Math.min(3, Math.max(1, p.settlement.walls + 1)) };
+}
+
 export function the(name: string): string {
   return /^the /i.test(name) ? name : `the ${name}`;
 }

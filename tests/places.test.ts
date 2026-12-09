@@ -3,10 +3,11 @@ import { moveAndFight } from '../src/engine/ai';
 import { fight } from '../src/engine/battle';
 import { forecastAction, forecastRecruit, forecastStand } from '../src/engine/forecast';
 import { endTurn, migrate, newGame, SAVE_VERSION } from '../src/engine/game';
-import { ambushReach, ambushSpotChance, minRearguard, retreatOdds, sneakChance } from '../src/engine/plans';
+import { ambushReach, ambushSpotChance, battlePlan, minRearguard, retreatOdds, sneakChance } from '../src/engine/plans';
 import { exposureStatus } from '../src/ui/format';
 import { blocked, perform, resolveAttack } from '../src/engine/rebellion';
 import { seededRng } from '../src/engine/rng';
+import { holdOut } from '../src/engine/war';
 import type { Division, GameState } from '../src/engine/types';
 import { band, divisionsAt, isExposed, neighborsOf, totalPop } from '../src/engine/util';
 
@@ -355,5 +356,97 @@ describe('risings', () => {
       expect(r.ok).toBe(true);
       expect(people(g)).toBe(before);
     }
+  });
+});
+
+describe('holding out', () => {
+  /** A band of `men` inside a Crown town whose garrison has just been routed into its stronghold. */
+  function besieged(men = 80, crown = 60): { g: GameState; b: Division; gar: Division } {
+    const g = newGame(10, {}, 21);
+    const b = band(g)!;
+    const p = g.provinces[b.provinceId];
+    p.controller = 'crown';
+    b.location = 'settlement';
+    b.soldiers = men;
+    const gars = divisionsAt(g, p.id, 'settlement', 'crown');
+    gars.forEach((d, i) => (d.soldiers = i ? 0 : crown));
+    return { g, b, gar: gars[0] };
+  }
+
+  it('a garrison routed by a rising holds out instead of fleeing, and the town is not taken', () => {
+    let seen = 0;
+    for (let seed = 0; seed < 40 && !seen; seed++) {
+      const { g, b, gar } = besieged(150, 60);
+      g.rngState = seed * 104729;
+      const before = people(g);
+      perform(g, { type: 'attack' });
+      expect(people(g)).toBe(before);
+      if (gar.fortified === undefined) continue;
+      seen++;
+      expect(gar.provinceId).toBe(b.provinceId);
+      expect(gar.location).toBe('settlement');
+      expect(g.provinces[b.provinceId].controller).toBe('crown');
+      g.rebellion.actionsLeft = 1;
+      b.exposure = 0;
+      expect(blocked(g, { type: 'ambush', targetId: gar.id })).toMatch(/storm/);
+      expect(blocked(g, { type: 'attack', targetId: gar.id })).toMatch(/storm/);
+      const plan = battlePlan(g, b, { type: 'attack' })!;
+      expect(plan.defenders.map((d) => d.id)).toEqual([gar.id]);
+      expect(plan.opt.walls).toBeGreaterThanOrEqual(1);
+    }
+    expect(seen).toBe(1);
+  });
+
+  it('each week some of the holdouts die or come over, keeping the ledger; they come out once the enemy leaves', () => {
+    const { g, b, gar } = besieged(80, 60);
+    gar.fortified = 0;
+    const before = people(g);
+    const men = b.soldiers;
+    holdOut(g);
+    expect(gar.soldiers).toBeLessThan(60);
+    expect(b.soldiers).toBeGreaterThan(men);
+    expect(gar.fortified).toBe(1);
+    expect(people(g)).toBe(before);
+    b.location = 'outskirts';
+    holdOut(g);
+    expect(gar.fortified).toBeUndefined();
+  });
+
+  it('a handful holding out gives up', () => {
+    const { g, gar } = besieged(80, 6);
+    gar.fortified = 2;
+    const before = people(g);
+    holdOut(g);
+    expect(gar.soldiers).toBe(0);
+    expect(people(g)).toBe(before);
+  });
+
+  it('an assault from outside still drives the garrison out, walls or not', () => {
+    for (let seed = 0; seed < 10; seed++) {
+      const { g, b, gar } = besieged(400, 30);
+      b.location = 'outskirts';
+      g.rngState = seed * 7;
+      perform(g, { type: 'attack' });
+      expect(gar.fortified).toBeUndefined();
+    }
+  });
+
+  it('burning the stores of a unit at home keeps it home but stops it refilling', () => {
+    const { g, b, gar } = besieged(80, 200);
+    b.exposure = 0;
+    for (let seed = 0; seed < 30; seed++) {
+      const h = structuredClone(g);
+      h.rngState = seed * 31;
+      const t = h.divisions.find((d) => d.id === gar.id)!;
+      const r = perform(h, { type: 'ambush', targetId: t.id, goal: 'burn' });
+      if (!r.ok || !h.battles.at(-1)!.ambushResult?.sprung) continue;
+      expect(t.task.type).toBe('home');
+      expect(t.provinceId).toBe(b.provinceId);
+      if (h.battles.at(-1)!.ambushResult!.burned) {
+        expect(t.unsupplied).toBeGreaterThan(0);
+        return;
+      }
+    }
+    throw new Error('no sprung burn ambush in 30 tries');
   });
 });

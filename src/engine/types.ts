@@ -83,6 +83,10 @@ export interface Division {
   loud?: boolean;
   /** Crown units only: weeks left on guard after being ambushed (spots ambushes more often). */
   wary?: number;
+  /** Weeks spent holding out in the settlement's stronghold after being routed in its streets. Undefined when not fortified. */
+  fortified?: number;
+  /** Weeks its burned stores keep a unit at home from refilling its ranks. */
+  unsupplied?: number;
   /** Rebel bands only: 0..100, how much attention the band has drawn where it is. Exposed at B.exposeThreshold. */
   exposure?: number;
 }

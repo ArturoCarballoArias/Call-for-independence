@@ -7,9 +7,9 @@ import { checkLevelUp } from './perks';
 import { renownLevel } from './recruitment';
 import { createWorld } from './world/generate';
 import { REBEL_BAND_NAMES, REBEL_LEADERS } from './world/names';
-import { cleanup, endRun } from './war';
+import { cleanup, endRun, holdOut } from './war';
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 /** Start a new rebellion in the chosen province. */
 export function newGame(startProvinceId: number, upgrades: UpgradeLevels, seed: number): GameState {
@@ -91,6 +91,7 @@ export function endTurn(g: GameState): void {
   if (g.status === 'playing') {
     runEconomy(g);
     recover(g);
+    holdOut(g);
     recoverProsperity(g);
     cleanup(g);
     if (!rebelBands(g).some((d) => d.loud)) addAlert(g, -B.alertDecay);
@@ -117,7 +118,10 @@ export function endTurn(g: GameState): void {
   g.turn++;
   r.actionsLeft = r.actionsPerTurn;
   r.freeMoveUsed = false;
-  for (const d of g.divisions) if (d.wary) d.wary--;
+  for (const d of g.divisions) {
+    if (d.wary) d.wary--;
+    if (d.unsupplied) d.unsupplied--;
+  }
   for (const d of rebelBands(g)) {
     // Talk dies down, faster for a band lying low among friends. A band under attack stays in plain sight.
     if (!g.pendingAttacks.some((a) => a.bandId === d.id)) {
@@ -176,6 +180,10 @@ export function migrate(raw: unknown): GameState | null {
     g.pendingAttacks = [];
     g.nextAttackId = 1;
     g.version = 3;
+  }
+  if (g.version === 3) {
+    // 1.0.5: units can hold out in a stronghold (Division.fortified) and go unsupplied; both start unset.
+    g.version = 4;
   }
   return g.version === SAVE_VERSION ? (g as GameState) : null;
 }

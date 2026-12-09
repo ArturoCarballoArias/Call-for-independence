@@ -3,7 +3,7 @@ import { blendXp } from './experience';
 import { ambushReward, applyAmbushReward, battlePlan, clampRearguard, openBattle, pendingForces, retreatOdds, sneakChance } from './plans';
 import { rebelRecruitable, recruitRebels, RECRUIT_ROLL, transferSoldiers } from './recruitment';
 import type { AmbushGoal, Division, GameState } from './types';
-import { activeBand, addAlert, addExposure, clamp, divisionsAt, divisionsIn, fmt, hasPerk, isAdjacent, isExposed, log, neighborsOf, rebelBands, rngOf, the, The } from './util';
+import { activeBand, addAlert, addExposure, clamp, strongholdOf, divisionsAt, divisionsIn, fmt, hasPerk, isAdjacent, isExposed, log, neighborsOf, rebelBands, rngOf, the, The } from './util';
 import { checkLevelUp } from './perks';
 import type { Rng } from './rng';
 import { engage, retreat } from './war';
@@ -47,6 +47,7 @@ export function isFreeMove(g: GameState, a: RebelAction): boolean {
   return a.type === 'move' && hasPerk(g, 'forcedMarch') && !g.rebellion.freeMoveUsed;
 }
 
+const fortifiedMsg = (g: GameState, t: Division) => `They hold the ${strongholdOf(g.provinces[t.provinceId]).name}: storm it to take the town.`;
 const crownAt = (g: GameState, pid: number, place: Division['location']) => divisionsAt(g, pid, place, 'crown').filter((d) => d.soldiers > 0);
 
 /** Why an action is not possible right now (null if it is). */
@@ -79,6 +80,7 @@ export function blocked(g: GameState, a: RebelAction): string | null {
         const t = g.divisions.find((d) => d.id === a.targetId);
         if (!t || t.side !== 'crown' || t.soldiers <= 0) return 'Target not found.';
         if (t.provinceId !== b.provinceId || t.location !== b.location) return 'They are not where your band is.';
+        if (t.fortified !== undefined) return fortifiedMsg(g, t);
         return needMen();
       }
       if (p.controller === 'rebel' && !crownAt(g, p.id, b.location).length) return 'No enemy here.';
@@ -87,6 +89,7 @@ export function blocked(g: GameState, a: RebelAction): string | null {
     case 'ambush': {
       const t = g.divisions.find((d) => d.id === a.targetId);
       if (!t || t.side !== 'crown' || t.soldiers <= 0) return 'Target not found.';
+      if (t.fortified !== undefined) return fortifiedMsg(g, t);
       if (isExposed(b)) return 'Your band is exposed: nobody will be surprised.';
       if (t.provinceId === b.provinceId) return t.location === b.location ? needMen() : t.location === 'settlement' ? 'They are inside the walls.' : 'They are outside the walls.';
       if (!isAdjacent(t.provinceId, b.provinceId)) return 'Target is too far away.';
