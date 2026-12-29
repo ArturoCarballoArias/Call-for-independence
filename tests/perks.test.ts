@@ -150,6 +150,14 @@ describe('save migration', () => {
     expect(m.version).toBe(SAVE_VERSION);
     endTurn(m);
   });
+  it('upgrades a version 5 save (no escape after a victory yet)', () => {
+    const old = structuredClone(newGame(10, {}, 14)) as any;
+    old.version = 5;
+    const m = migrate(old)!;
+    expect(m.version).toBe(SAVE_VERSION);
+    expect(band(m)!.freshWin).toBeUndefined();
+    endTurn(m);
+  });
   it('upgrades a version 3 save (no unit holding out yet)', () => {
     const old = structuredClone(newGame(10, {}, 12)) as any;
     old.version = 3;

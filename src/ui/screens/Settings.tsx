@@ -43,7 +43,8 @@ export function Settings() {
             full your band is <b>exposed</b>. Separately, informers may <b>report</b> you to the Crown; a report only matters
             while you stay in that province, and fades after a few weeks. Once exposed the Crown knows where you are, nearby armies may attack, and a strong garrison may
             march out of its walls after you, leaving its town thinly held. When you are attacked you choose: <b>fight</b>, or
-            <b> retreat</b> and leave a rearguard behind, with the chance that they catch you anyway. To hide again, march to
+            <b> retreat</b> and leave a rearguard behind, with the chance that they catch you anyway. If another army comes soon after you <b>win a battle</b>, you first
+            get a chance to escape with the whole band; if it fails you still choose to fight or retreat. To hide again, march to
             another province and <b>lie low</b>. Hidden is not safe from armies that search your province: then you are
             <b> hunted</b>. The Scouts perk and the Ears Everywhere upgrade warn you earlier and tell you your odds.
           </p>

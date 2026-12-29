@@ -66,9 +66,9 @@ src/
     world/names.ts           name pools (kingdom, governors, provinces, settlements, units, rebel leaders)
     game.ts                  newGame(), endTurn() (the week loop), previewGame(), migrate() for old saves
     rebellion.ts             player actions: RebelAction union, blocked(), perform(); resolveAttack() answers a
-                             pending Crown attack (fight, or retreat behind a rearguard)
+                             pending Crown attack (fight, retreat behind a rearguard, or escape after a victory)
     plans.ts                 battlePlan() (who fights whom for an action, shared by perform and forecasts),
-                             sneakChance(), pendingForces(), retreatOdds()
+                             sneakChance(), pendingForces(), retreatOdds(), escapeChance()
     forecast.ts              estimates for the UI: forecastBattle() (simulates fight() on copies with its own RNG,
                              never changes the game), forecastAction() (with `overall`: surprise and spotted/betrayed
                              cases mixed by their odds, shown first in the dialog), forecastRecruit(), forecastStand()
@@ -173,6 +173,10 @@ public/icon.svg              app icon
   Each attack records its `reason` (`search` | `trail` | `exposed` | `sally` | `retake`, and `fromProvinceId` for a trail),
   which the attack dialog shows. A band with hunters searching its province is labelled **Hunted** whatever its
   exposure; `huntThreat()` says how much more the player is told (`intelLevel`).
+  **Escape after a victory:** winning a battle sets `Division.freshWin` (`B.escapeWeeks`; a battle not won clears it). The next
+  attack queued on that band uses it up and gets `escape: 'open'`: the UI first offers `resolveAttack(…, {type: 'escape'})`
+  (`escapeChance()` in `plans.ts`). Success moves the whole band away and deletes its sighting; failure sets
+  `escape: 'failed'` and leaves the attack pending for the usual fight or retreat.
   Retreat odds are in `retreatOdds()` (rearguard share, terrain, sympathy, experience, Escape Routes); a rearguard is
   at least `minRearguard()` (10%), and a band that slipped away leaves a fresh sighting next door. Lie in wait is still resolved automatically; a retake against a garrison
   without a band is still fought at once.
@@ -225,7 +229,7 @@ renown, alert, sympathy, retreats, capture of provinces, and the leader's fate.
 ## Saves
 
 - `localStorage['cfi.save.v1']`: the current `GameState` (the key name is historical; the format version is
-  `GameState.version`, currently `SAVE_VERSION = 5`). `localStorage['cfi.meta.v1']`: `Meta`.
+  `GameState.version`, currently `SAVE_VERSION = 6`). `localStorage['cfi.meta.v1']`: `Meta`.
 - **If you change the shape of `GameState`, bump `SAVE_VERSION` and add a step to `migrate()` in `game.ts`, plus a
   test in `tests/perks.test.ts` (see "save migration").** Finished runs are not resumed.
 
@@ -237,12 +241,12 @@ After changing balance, run `npx vitest run tests/balance.test.ts --silent=false
 
 | | wins / 30 | median weeks survived | avg legacy |
 |---|---|---|---|
-| First run, cautious bot | 0 | ~43 | ~33 |
+| First run, cautious bot | 0 | ~43 | ~34 |
 | First run, raider bot | 0 | ~11 | ~20 |
-| All upgrades maxed, cautious | 0 | ~300 (the cap) | ~570 |
-| All upgrades maxed, raider | 0 | ~58 | ~695 |
+| All upgrades maxed, cautious | 0 | ~166 | ~650 |
+| All upgrades maxed, raider | 0 | ~46 | ~1180 |
 
-The bots are simple, so treat these as relative numbers, not as how a human will do. Legacy rewards deeds (battles won
+With only 30 runs the maxed medians are noisy (200 seeds: cautious ~184, raider ~78). The bots are simple, so treat these as relative numbers, not as how a human will do. Legacy rewards deeds (battles won
 ×8, provinces taken ×30) more than weeks survived (×0.5), so hiding for a long time earns little. All upgrades cost about
 3,200 legacy in total.
 

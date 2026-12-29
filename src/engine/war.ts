@@ -148,6 +148,11 @@ export function engage(g: GameState, attackers: Division[], defenders: Division[
   if (opt.siege) p.settlement.prosperity = Math.max(0.1, p.settlement.prosperity - 0.05);
   // A battle gives a band away: everyone for miles knows where it is.
   for (const d of rebelDivs) if (d.kind === 'rebelBand') (d.loud = true), (d.exposure = 100);
+  // Fresh from a victory, a band has the initiative: it may get away from the next army that comes for it.
+  for (const d of rebelDivs) if (d.kind === 'rebelBand') {
+    if (rebelWon) d.freshWin = B.escapeWeeks;
+    else delete d.freshWin;
+  }
 
   log(g, `${report.title}: ${OUTCOME_LABEL[rebelOutcome]} for the rebellion.`, 'battle', report.id);
 

@@ -104,6 +104,10 @@ export const B = {
   retreatBase: 0.8, // failure chance with no cover, before terrain, size, sympathy, experience and upgrades
   retreatCover: 0.55, // how much a strong rearguard takes off it
 
+  // Escaping the next army after a won battle (no rearguard, no losses; if it fails the usual choice follows)
+  escapeWeeks: 2, // a victory gives the chance against an attack in this many end-of-weeks (used once)
+  escapeFail: 0.6, // failure chance before terrain, size, sympathy, experience and Escape Routes
+
   // Leader
   leaderCaptureOnRout: 0.3,
   leaderCaptureOnDestroyed: 0.5,

@@ -208,6 +208,16 @@ export function retreatOdds(g: GameState, pa: PendingAttack, rearguard: number):
   return clamp((B.retreatBase - B.retreatCover * cover) * COVER[p.terrain] * size * (1 - p.sympathy / 250) * drill, 0.03, 0.9);
 }
 
+/** Chance that a band fresh from a victory gets away from the next army whole, before it closes in. */
+export function escapeChance(g: GameState, pa: PendingAttack): number {
+  const f = pendingForces(g, pa);
+  if (!f) return 1;
+  const p = g.provinces[pa.provinceId];
+  const size = clamp(0.7 + f.band.soldiers / 600, 0.7, 1.5);
+  const drill = xpCare(f.band) * (1 - 0.15 * (g.upgrades.escape ?? 0));
+  return 1 - clamp(B.escapeFail * COVER[p.terrain] * size * (1 - p.sympathy / 250) * drill, 0.05, 0.85);
+}
+
 /** The smallest rearguard that can cover a retreat (B.minRearguard of the band). */
 export function minRearguard(b: Division): number {
   return Math.min(b.soldiers, Math.ceil(b.soldiers * B.minRearguard));

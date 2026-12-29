@@ -101,6 +101,7 @@ export function botAnswer(g: GameState, pa: PendingAttack): AttackChoice {
   const f = pendingForces(g, pa);
   if (!f) return { type: 'fight' };
   const mine = powerOf([f.band, ...f.garrisons]);
+  if (pa.escape === 'open' && powerOf(f.attackers) > mine * 1.3) return { type: 'escape' };
   return powerOf(f.attackers) > mine * 1.3 ? { type: 'retreat', rearguard: Math.max(minRearguard(f.band), Math.floor(f.band.soldiers * 0.15)) } : { type: 'fight' };
 }
 

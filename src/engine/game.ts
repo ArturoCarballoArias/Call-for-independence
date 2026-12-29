@@ -9,7 +9,7 @@ import { createWorld } from './world/generate';
 import { REBEL_BAND_NAMES, REBEL_LEADERS } from './world/names';
 import { cleanup, endRun, holdOut } from './war';
 
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 /** Start a new rebellion in the chosen province. */
 export function newGame(startProvinceId: number, upgrades: UpgradeLevels, seed: number): GameState {
@@ -129,6 +129,7 @@ export function endTurn(g: GameState): void {
       const decay = (d.stance === 'hidden' ? B.exposeDecayLow : B.exposeDecay) * (1 + g.provinces[d.provinceId].sympathy / 100) * craft;
       d.exposure = Math.max(0, Math.round((d.exposure ?? 0) - decay));
     }
+    if (d.freshWin && --d.freshWin <= 0) delete d.freshWin;
     d.stance = 'none';
     d.loud = false;
   }
@@ -188,6 +189,10 @@ export function migrate(raw: unknown): GameState | null {
   if (g.version === 4) {
     // 1.0.5: pending attacks may say why they happened (PendingAttack.reason); older ones just don't.
     g.version = 5;
+  }
+  if (g.version === 5) {
+    // 1.0.6: a band fresh from a victory may escape the next attack (Division.freshWin, PendingAttack.escape); both start unset.
+    g.version = 6;
   }
   return g.version === SAVE_VERSION ? (g as GameState) : null;
 }

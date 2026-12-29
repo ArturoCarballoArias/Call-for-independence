@@ -87,6 +87,8 @@ export interface Division {
   fortified?: number;
   /** Weeks its burned stores keep a unit at home from refilling its ranks. */
   unsupplied?: number;
+  /** Rebel bands only: weeks left in which a band fresh from a victory may slip away from the next army (see PendingAttack.escape). */
+  freshWin?: number;
   /** Rebel bands only: 0..100, how much attention the band has drawn where it is. Exposed at B.exposeThreshold. */
   exposure?: number;
 }
@@ -147,6 +149,8 @@ export interface PendingAttack {
   sally: boolean;
   /** How the Crown came to attack: searching hunters found the band, followed its trail, it was exposed, a sally or a retake. */
   reason?: 'search' | 'trail' | 'exposed' | 'sally' | 'retake';
+  /** Set when the band had just won a battle: it may try to get away before the army closes in ('open'), once ('failed' after that). */
+  escape?: 'open' | 'failed';
   /** Trail only: the province the hunters followed the band from. */
   fromProvinceId?: number;
 }

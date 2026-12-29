@@ -7,7 +7,7 @@ import { ambushReach, ambushSpotChance, battlePlan, minRearguard, retreatOdds, s
 import { exposureStatus } from '../src/ui/format';
 import { blocked, perform, resolveAttack } from '../src/engine/rebellion';
 import { seededRng } from '../src/engine/rng';
-import { holdOut } from '../src/engine/war';
+import { engage, holdOut } from '../src/engine/war';
 import { recover } from '../src/engine/ai';
 import { huntThreat, intelLevel } from '../src/engine/intel';
 import { divisionOutlook } from '../src/engine/outlook';
@@ -581,5 +581,82 @@ describe('ambush estimate', () => {
     expect(o.loss).toBeGreaterThan(0.2);
     expect(o.attackerLoss).toBeGreaterThan(f.battle.attackerLoss);
     expect(b.soldiers).toBe(83);
+  });
+});
+
+describe('escaping the next army after a victory', () => {
+  /** The band has just beaten a small column; a big one is in the same place. */
+  function afterWin(seed: number) {
+    const { g, b, c } = standoff(seed, 200, 800);
+    const small = g.divisions.find((d) => d.kind === 'stateDivision' && d.id !== c.id)!;
+    small.soldiers = 10;
+    small.provinceId = b.provinceId;
+    small.location = 'outskirts';
+    engage(g, [b], [small], b.provinceId);
+    return { g, b, c };
+  }
+
+  it('a victory earns one chance, an attack without one does not', () => {
+    const { g, b } = afterWin(900);
+    expect(b.freshWin).toBe(2);
+    moveAndFight(g);
+    expect(g.pendingAttacks[0].escape).toBe('open');
+    expect(b.freshWin).toBeUndefined();
+
+    const plain = standoff(901, 200, 800);
+    plain.b.exposure = 100;
+    moveAndFight(plain.g);
+    const pa = plain.g.pendingAttacks[0];
+    expect(pa.escape).toBeUndefined();
+    expect(resolveAttack(plain.g, pa.id, { type: 'escape' }).ok).toBe(false);
+    expect(plain.g.pendingAttacks).toHaveLength(1);
+  });
+
+  it('the chance lapses after two weeks', () => {
+    const { g, b, c } = afterWin(902);
+    g.divisions = [b];
+    void c;
+    endTurn(g);
+    expect(b.freshWin).toBe(1);
+    endTurn(g);
+    expect(b.freshWin).toBeUndefined();
+  });
+
+  it('a defeat takes the chance away', () => {
+    const { g, b, c } = afterWin(903);
+    c.soldiers = 5000;
+    engage(g, [c], [b], b.provinceId);
+    expect(b.freshWin).toBeUndefined();
+  });
+
+  it('success moves the whole band and loses the Crown; failure leaves the usual choice', () => {
+    let got = 0;
+    let failed = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const { g, b } = afterWin(1000 + seed);
+      moveAndFight(g);
+      const pa = g.pendingAttacks[0];
+      const total = people(g);
+      const men = b.soldiers;
+      const from = b.provinceId;
+      expect(resolveAttack(g, pa.id, { type: 'escape' }).ok).toBe(true);
+      expect(people(g)).toBe(total);
+      expect(b.soldiers).toBe(men);
+      if (g.pendingAttacks.length) {
+        failed++;
+        expect(b.provinceId).toBe(from);
+        expect(pa.escape).toBe('failed');
+        expect(resolveAttack(g, pa.id, { type: 'escape' }).ok).toBe(false);
+        expect(resolveAttack(g, pa.id, { type: 'retreat', rearguard: 40 }).ok).toBe(true);
+        expect(g.pendingAttacks).toHaveLength(0);
+      } else {
+        got++;
+        expect(b.provinceId).not.toBe(from);
+        expect(isExposed(b)).toBe(false);
+        expect(g.intel.sightings[b.id]).toBeUndefined();
+      }
+    }
+    expect(got).toBeGreaterThan(5);
+    expect(failed).toBeGreaterThan(5);
   });
 });

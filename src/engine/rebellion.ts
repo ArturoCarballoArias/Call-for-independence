@@ -1,8 +1,8 @@
 import { B } from './balance';
 import { blendXp } from './experience';
-import { ambushReward, applyAmbushReward, battlePlan, clampRearguard, openBattle, pendingForces, retreatOdds, sneakChance } from './plans';
+import { ambushReward, applyAmbushReward, battlePlan, clampRearguard, escapeChance, openBattle, pendingForces, retreatOdds, sneakChance } from './plans';
 import { rebelRecruitable, recruitRebels, RECRUIT_ROLL, transferSoldiers } from './recruitment';
-import type { AmbushGoal, Division, GameState } from './types';
+import type { AmbushGoal, Division, GameState, PendingAttack } from './types';
 import { activeBand, addAlert, addExposure, clamp, strongholdOf, divisionsAt, divisionsIn, fmt, hasPerk, isAdjacent, isExposed, log, neighborsOf, rebelBands, rngOf, the, The } from './util';
 import { restHeals } from './outlook';
 import { checkLevelUp } from './perks';
@@ -30,7 +30,7 @@ export type RebelAction =
   | { type: 'command'; bandId: number }
   | { type: 'split'; count: number };
 
-export type AttackChoice = { type: 'fight' } | { type: 'retreat'; rearguard: number };
+export type AttackChoice = { type: 'fight' } | { type: 'retreat'; rearguard: number } | { type: 'escape' };
 
 export interface ActionResult {
   ok: boolean;
@@ -365,7 +365,7 @@ function act(g: GameState, a: RebelAction, b: Division, rng: Rng): ActionResult 
     case 'split': {
       const used = new Set(g.divisions.map((d) => d.name));
       const name = SPLIT_NAMES.map((n) => `The ${n}`).find((n) => !used.has(n)) ?? `The ${p.name} Band`;
-      const nb: Division = { id: g.nextDivisionId++, name, side: 'rebel', command: 'rebel', kind: 'rebelBand', stateId: null, homeProvinceId: p.id, provinceId: p.id, location: b.location, soldiers: 0, wounded: 0, xp: b.xp, morale: b.morale, targetStrength: a.count, task: { type: 'home' }, stance: 'none', loud: false, exposure: b.exposure ?? 0 };
+      const nb: Division = { id: g.nextDivisionId++, name, side: 'rebel', command: 'rebel', kind: 'rebelBand', stateId: null, homeProvinceId: p.id, provinceId: p.id, location: b.location, soldiers: 0, wounded: 0, xp: b.xp, morale: b.morale, targetStrength: a.count, task: { type: 'home' }, stance: 'none', loud: false, exposure: b.exposure ?? 0, ...(b.freshWin ? { freshWin: b.freshWin } : {}) };
       g.divisions.push(nb);
       const n = transferSoldiers(b, nb, a.count);
       nb.xp = b.xp; // same men, same experience
@@ -380,12 +380,18 @@ function act(g: GameState, a: RebelAction, b: Division, rng: Rng): ActionResult 
 /**
  * Answer a Crown attack on a band: stand and fight, or slip away while a rearguard holds them off.
  * A retreat can fail (see retreatOdds): then the whole band is caught and must fight.
+ * A band fresh from a victory (pa.escape === 'open') may first try to escape whole; if that fails the attack stays
+ * pending and the player still chooses to fight or retreat.
  */
 export function resolveAttack(g: GameState, id: number, choice: AttackChoice): ActionResult {
   const i = g.pendingAttacks.findIndex((x) => x.id === id);
   if (i < 0 || g.status !== 'playing') return { ok: false, message: 'No such attack.' };
   const pa = g.pendingAttacks[i];
   const f = pendingForces(g, pa);
+  if (choice.type === 'escape' && f) {
+    if (pa.escape !== 'open') return { ok: false, message: 'There is no time left to escape.' };
+    return tryEscape(g, pa, f);
+  }
   const odds = f && choice.type === 'retreat' ? retreatOdds(g, pa, choice.rearguard) : 0;
   g.pendingAttacks.splice(i, 1);
   if (!f) return { ok: true, message: 'The threat has passed.' };
@@ -408,7 +414,7 @@ export function resolveAttack(g: GameState, id: number, choice: AttackChoice): A
     return { ok: true, message: rep.title, battleId: rep.id };
   };
 
-  if (choice.type === 'fight') return res(stand(pa.siege ? `Siege of ${p.settlement.name}` : `Battle of ${p.name}`));
+  if (choice.type !== 'retreat') return res(stand(pa.siege ? `Siege of ${p.settlement.name}` : `Battle of ${p.name}`));
 
   if (rng.chance(odds)) {
     log(g, `${The(b.name)} tried to slip away from ${p.name}, but the enemy closed in.`, 'bad');
@@ -448,6 +454,27 @@ export function resolveAttack(g: GameState, id: number, choice: AttackChoice): A
   const msg = `${The(b.name)} slipped away to ${to.name}${n > 0 ? `, covered by a rearguard of ${n}` : ''}.`;
   log(g, msg, 'good');
   return res({ ok: true, message: msg, battleId });
+}
+
+function tryEscape(g: GameState, pa: PendingAttack, f: NonNullable<ReturnType<typeof pendingForces>>): ActionResult {
+  const p = g.provinces[pa.provinceId];
+  const b = f.band;
+  if (!rngOf(g).chance(escapeChance(g, pa))) {
+    pa.escape = 'failed';
+    const msg = `${The(b.name)} tried to leave ${p.name} before the enemy arrived, but was cut off.`;
+    log(g, msg, 'bad');
+    return { ok: true, message: msg };
+  }
+  g.pendingAttacks = g.pendingAttacks.filter((x) => x.id !== pa.id);
+  retreat(g, [b], p.id);
+  b.stance = 'none';
+  // Gone before they arrived: the Crown no longer knows where the band is.
+  delete g.intel.sightings[b.id];
+  // An army come for a rebel town is still outside it; any garrison left there faces it next week.
+  if (p.controller === 'rebel') for (const d of f.attackers) d.location = 'outskirts';
+  const msg = `${The(b.name)} got away to ${g.provinces[b.provinceId].name} before the enemy closed in.`;
+  log(g, msg, 'good');
+  return { ok: true, message: msg };
 }
 
 export { retreat };

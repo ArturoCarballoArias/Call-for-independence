@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { forecastStand } from '../../engine/forecast';
-import { clampRearguard, minRearguard, pendingForces, retreatOdds } from '../../engine/plans';
+import { clampRearguard, escapeChance, minRearguard, pendingForces, retreatOdds } from '../../engine/plans';
 import type { GameState, PendingAttack } from '../../engine/types';
 import { useGame } from '../../store/game';
 import { fmt, pct } from '../format';
@@ -11,6 +11,7 @@ export function IncomingAttack({ game, pa }: { game: GameState; pa: PendingAttac
   const answer = useGame((s) => s.answer);
   const f = pendingForces(game, pa);
   const [rear, setRear] = useState(() => (f ? Math.floor(f.band.soldiers * 0.2) : 0));
+  const [stay, setStay] = useState(false);
   const stand = useMemo(() => forecastStand(game, pa), [game, pa]);
   if (!f) {
     return (
@@ -47,6 +48,42 @@ export function IncomingAttack({ game, pa }: { game: GameState; pa: PendingAttac
             ? `They came to retake ${p.settlement.name}, with you inside.`
             : null;
 
+  // Fresh from a victory: a chance to be gone before the army arrives. Otherwise the usual choice follows.
+  if (pa.escape === 'open' && !stay) {
+    const men = f.attackers.reduce((a, d) => a + d.soldiers, 0);
+    return (
+      <div className="backdrop">
+        <div className="modal">
+          <div className="scroll">
+            <div className="tiny muted" style={{ textAlign: 'center', textTransform: 'uppercase', letterSpacing: 1 }}>
+              Week {game.turn} · {p.name}
+              {more > 0 ? ` · ${more} more attack${more > 1 ? 's' : ''} after this` : ''}
+            </div>
+            <div className="outcome serif even">Another army approaches</div>
+            <div className="small muted" style={{ textAlign: 'center' }}>
+              {crownName} ({fmt(men)} men) {f.attackers.length > 1 ? 'are' : 'is'} closing in on {b.name} ({fmt(b.soldiers)} men) {place}.
+            </div>
+            <div className="small" style={{ textAlign: 'center', marginTop: 10 }}>
+              Fresh from your victory, you can try to be gone before they arrive. If it works, the whole band gets away to a neighbouring province. If not, you can still fight or retreat behind a rearguard.
+            </div>
+            {f.garrisons.length > 0 && <div className="tiny muted" style={{ textAlign: 'center', marginTop: 6 }}>Your garrison stays behind.</div>}
+            <div className="loss-line" style={{ textAlign: 'center', marginTop: 10 }}>
+              Chance to escape <b>{pct(escapeChance(game, pa))}</b>
+            </div>
+          </div>
+          <div className="foot">
+            <button className="btn grow" onClick={() => setStay(true)}>
+              Stay
+            </button>
+            <button className="btn primary grow" onClick={() => answer(pa.id, { type: 'escape' })}>
+              Try to escape
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="backdrop">
       <div className="modal">
@@ -60,6 +97,7 @@ export function IncomingAttack({ game, pa }: { game: GameState; pa: PendingAttac
             {crownName} {pa.sally ? `sallied out of ${p.settlement.name} to attack` : f.attackers.length > 1 ? 'are attacking' : 'is attacking'} {b.name} {place}.
           </div>
 
+          {pa.escape === 'failed' && <div className="small" style={{ textAlign: 'center', marginTop: 6 }}>You tried to get away, but they cut you off.</div>}
           {why && <div className="small" style={{ textAlign: 'center', marginTop: 6 }}>{why}</div>}
 
           <div className="section-title">If you stand and fight</div>

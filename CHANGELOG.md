@@ -2,6 +2,14 @@
 
 Each commit on `main` is a version, numbered 1.0.x. Newest first.
 
+## 1.0.6: A chance to escape after a victory
+
+- **Escape the next army.** When a band has won a battle and another army comes for it that week or the next, a new
+  dialog appears first: **Try to escape**, with the chance shown, or **Stay**. If it works, the whole band gets away to a
+  neighbouring province with no losses and the Crown loses sight of it. If it fails, the usual attack dialog follows,
+  where you can still fight or retreat behind a rearguard. Each victory gives one such chance. Rough ground, friendly
+  locals, a small or seasoned band and Escape Routes improve it.
+
 ## 1.0.5: Settlements and outskirts, estimates, exposure, choosing how to answer an attack
 
 - **Outskirts and settlement.** Each province now has two places. Bands march into the outskirts. Going into or out of

@@ -187,7 +187,8 @@ export function moveAndFight(g: GameState): void {
       busy.add(a.id);
     }
     underAttack.add(b.id);
-    g.pendingAttacks.push({ id: g.nextAttackId++, provinceId: b.provinceId, location, attackerIds: attackers.map((a) => a.id), bandId: b.id, siege, sally, reason, fromProvinceId });
+    g.pendingAttacks.push({ id: g.nextAttackId++, provinceId: b.provinceId, location, attackerIds: attackers.map((a) => a.id), bandId: b.id, siege, sally, reason, fromProvinceId, ...(b.freshWin ? { escape: 'open' as const } : {}) });
+    delete b.freshWin;
     const p = g.provinces[b.provinceId];
     const who = attackers.length === 1 ? The(attackers[0].name) : `${The(attackers[0].name)} and ${attackers.length - 1} more`;
     log(g, `${who} ${sally ? `sallied out of ${p.settlement.name} and ` : ''}moved against ${the(b.name)} in ${p.name}.`, 'bad');
