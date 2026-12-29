@@ -4,9 +4,6 @@ Each commit on `main` is a version, numbered 1.0.x. Newest first.
 
 ## 1.0.5: Settlements and outskirts, estimates, exposure, choosing how to answer an attack
 
-_Work in progress on branch `claude/game-markdown-mechanics-uwwo8u`: this entry is updated in place until the changes
-are approved._
-
 - **Outskirts and settlement.** Each province now has two places. Bands march into the outskirts. Going into or out of
   the settlement costs an action. You can walk into your own towns; a hidden band can try to **sneak into** a Crown
   town (the estimate shows the chance the watch spots you). From inside you can raid the richer stores (×1.5 loot) or
@@ -94,8 +91,6 @@ are approved._
 - The main menu shows the version number (read from `package.json` at build time) and the build (the short commit id),
   so you can tell whether your phone has picked up the latest build.
 - Save format version 5. Older saves are converted automatically.
-- While under review, pushes to this branch also deploy to GitHub Pages (this replaces the live site until `main`
-  is pushed again). The extra trigger in `.github/workflows/pages.yml` must be removed before merging.
 - **Harder first runs (the rebirth matters).** Without upgrades, a run is meant to end within a few dozen weeks:
   - The Crown escalates over time: its alert never falls below a floor that rises each week, and a growing bounty makes
     informers and searches more effective. Hunters that miss you may pick up your trail into the next province and
